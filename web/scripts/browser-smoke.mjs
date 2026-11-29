@@ -64,20 +64,32 @@ const chrome = spawn(browser, [
   '--no-default-browser-check',
   '--disable-dev-shm-usage',
   '--no-sandbox',
+  '--disable-setuid-sandbox',
   `--user-data-dir=${profile}`,
   `--remote-debugging-port=${port}`,
   'about:blank',
 ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
+// Chrome announces the DevTools server on stderr exactly once it is ready;
+// that line is the readiness signal every established driver (puppeteer,
+// chromedriver) relies on. The host and port it reports are authoritative,
+// so HTTP probes use them rather than assuming what was requested.
 let chromeError = '';
+let devtoolsAddress = null;
 chrome.stderr.on('data', (chunk) => {
-  chromeError += String(chunk);
+  const text = String(chunk);
+  chromeError += text;
+
+  const match = text.match(/DevTools listening on ws:\/\/([^/\s]+)/);
+  if (match && devtoolsAddress === null) {
+    devtoolsAddress = match[1];
+  }
 });
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function fetchJson(path, method = 'GET') {
-  const response = await fetch(`http://127.0.0.1:${port}${path}`, { method });
+  const response = await fetch(`http://${devtoolsAddress ?? `127.0.0.1:${port}`}${path}`, { method });
 
   if (!response.ok) {
     throw new Error(`CDP HTTP ${response.status} for ${path}`);
@@ -87,17 +99,23 @@ async function fetchJson(path, method = 'GET') {
 }
 
 async function waitForCdp() {
-  const deadline = Date.now() + 10000;
+  // 30 seconds, not 10: a cold first-ever Chrome start on a shared CI runner
+  // (font caches, profile creation, no dbus) is far slower than a warm local
+  // start, and the browser only prints its readiness line at the very end.
+  const deadline = Date.now() + 30000;
 
   while (Date.now() < deadline) {
     try {
       return await fetchJson('/json/version');
     } catch {
+      if (chrome.exitCode !== null) {
+        throw new Error(`Chrome exited before the DevTools endpoint started. ${chromeError.slice(-1500)}`);
+      }
       await sleep(150);
     }
   }
 
-  throw new Error(`Chrome DevTools endpoint did not start. ${chromeError.slice(-500)}`);
+  throw new Error(`Chrome DevTools endpoint did not start within 30s. ${chromeError.slice(-1500)}`);
 }
 
 class Cdp {
