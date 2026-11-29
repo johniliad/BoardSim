@@ -39,5 +39,54 @@ foreach ($directories as $directory) {
     }
 }
 
-printf("lint: %s\n", $failures === 0 ? 'PASS — every PHP file parses' : "{$failures} file(s) to fix");
-exit($failures === 0 ? 0 : 1);
+// Native MySQL prepared statements treat every occurrence of a named placeholder
+// as a distinct positional parameter, so reusing one inside a single statement
+// binds too few values and throws SQLSTATE[HY093] only on a real MySQL host —
+// exactly the class of bug the in-memory test stores cannot surface.
+$paramFailures = 0;
+
+foreach ($directories as $directory) {
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($root . '/' . $directory, FilesystemIterator::SKIP_DOTS)
+    );
+
+    foreach ($iterator as $file) {
+        if (!$file instanceof SplFileInfo || $file->getExtension() !== 'php') {
+            continue;
+        }
+
+        $source = (string) file_get_contents($file->getPathname());
+        preg_match_all("/'([^']*)'/s", $source, $strings);
+
+        foreach ($strings[1] as $string) {
+            if (!preg_match('/^\s*(INSERT|UPDATE|DELETE|SELECT)/i', $string)) {
+                continue;
+            }
+
+            preg_match_all('/:([a-z_][a-z0-9_]*)/i', $string, $params);
+            $counts = array_count_values($params[1]);
+
+            foreach ($counts as $name => $count) {
+                if ($count < 2) {
+                    continue;
+                }
+
+                $paramFailures++;
+                printf(
+                    "%s: named placeholder :%s used %dx in one statement (native MySQL prepares reject this)\n",
+                    $file->getPathname(),
+                    $name,
+                    $count
+                );
+            }
+        }
+    }
+}
+
+printf(
+    "lint: %s\n",
+    $failures + $paramFailures === 0
+        ? 'PASS — every PHP file parses, no reused named placeholders'
+        : ($failures + $paramFailures) . ' problem(s) to fix'
+);
+exit($failures + $paramFailures === 0 ? 0 : 1);

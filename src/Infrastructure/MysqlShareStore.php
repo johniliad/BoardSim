@@ -66,9 +66,10 @@ final class MysqlShareStore implements ShareStore
     {
         $statement = $this->pdo->prepare(
             'DELETE FROM share_tokens
-             WHERE expires_at <= :cutoff OR (revoked_at IS NOT NULL AND revoked_at <= :cutoff)'
+             WHERE expires_at <= :cutoff_expiry OR (revoked_at IS NOT NULL AND revoked_at <= :cutoff_revoked)'
         );
-        $statement->execute(['cutoff' => MysqlTime::toMysql($cutoffIso)]);
+        $cutoff = MysqlTime::toMysql($cutoffIso);
+        $statement->execute(['cutoff_expiry' => $cutoff, 'cutoff_revoked' => $cutoff]);
 
         return $statement->rowCount();
     }
