@@ -13,9 +13,6 @@
 -- removes dead rows; the WHERE clause below is the schema's own reminder that
 -- nothing is truncated.
 --
--- Verify before relying on it: this migration, like 001 and 002, has never been
--- run against a live MySQL.
-
 CREATE TABLE IF NOT EXISTS share_tokens (
   token_sha256 CHAR(64)    CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   run_ids      LONGTEXT    NOT NULL,

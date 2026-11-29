@@ -20,9 +20,9 @@ final class MysqlShareStore implements ShareStore
         $this->pdo->prepare($sql)->execute([
             'token_sha256' => $tokenHash,
             'run_ids' => json_encode($record['run_ids'], JSON_THROW_ON_ERROR),
-            'created_at' => $record['created_at'],
-            'expires_at' => $record['expires_at'],
-            'revoked_at' => $record['revoked_at'],
+            'created_at' => MysqlTime::toMysql((string) $record['created_at']),
+            'expires_at' => MysqlTime::toMysql((string) $record['expires_at']),
+            'revoked_at' => $record['revoked_at'] === null ? null : MysqlTime::toMysql((string) $record['revoked_at']),
         ]);
     }
 
@@ -37,6 +37,9 @@ final class MysqlShareStore implements ShareStore
         }
 
         $row['run_ids'] = json_decode((string) $row['run_ids'], true) ?: [];
+        $row['created_at'] = MysqlTime::toIso($row['created_at']);
+        $row['expires_at'] = MysqlTime::toIso($row['expires_at']);
+        $row['revoked_at'] = MysqlTime::toIso($row['revoked_at']);
 
         return $row;
     }
@@ -46,7 +49,7 @@ final class MysqlShareStore implements ShareStore
         $statement = $this->pdo->prepare(
             'UPDATE share_tokens SET revoked_at = :at WHERE token_sha256 = :hash AND revoked_at IS NULL'
         );
-        $statement->execute(['at' => $atUtc, 'hash' => $tokenHash]);
+        $statement->execute(['at' => MysqlTime::toMysql($atUtc), 'hash' => $tokenHash]);
 
         if ($statement->rowCount() > 0) {
             return true;
@@ -65,7 +68,7 @@ final class MysqlShareStore implements ShareStore
             'DELETE FROM share_tokens
              WHERE expires_at <= :cutoff OR (revoked_at IS NOT NULL AND revoked_at <= :cutoff)'
         );
-        $statement->execute(['cutoff' => $cutoffIso]);
+        $statement->execute(['cutoff' => MysqlTime::toMysql($cutoffIso)]);
 
         return $statement->rowCount();
     }

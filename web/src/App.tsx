@@ -9,6 +9,7 @@ import ResultsView from './ResultsView';
 import { GlossaryPage, GlossaryUiProvider } from './GlossaryUi';
 import About from './About';
 import Methodology from './Methodology';
+import Privacy from './Privacy';
 
 type Route =
   | { name: 'home' }
@@ -19,6 +20,7 @@ type Route =
   | { name: 'glossary'; term: string | null }
   | { name: 'methodology' }
   | { name: 'about' }
+  | { name: 'privacy' }
   | { name: 'run'; id: string }
   | { name: 'results'; id: string };
 
@@ -33,6 +35,7 @@ function parseRoute(hash: string): Route {
   if (path === '/glossary') return { name: 'glossary', term: query.get('term') };
   if (path === '/methodology') return { name: 'methodology' };
   if (path === '/about') return { name: 'about' };
+  if (path === '/privacy') return { name: 'privacy' };
 
   const shared = /^\/shared\/([0-9a-f]{64})$/.exec(path);
   if (shared) return { name: 'shared', token: shared[1] };
@@ -146,6 +149,7 @@ export default function App() {
           {route.name === 'glossary' && <GlossaryPage term={route.term} />}
           {route.name === 'methodology' && <Methodology />}
           {route.name === 'about' && <About />}
+          {route.name === 'privacy' && <Privacy />}
           {route.name === 'run' && <RunView runId={route.id} />}
           {route.name === 'results' && <ResultsView runId={route.id} />}
         </main>
@@ -174,6 +178,10 @@ export default function App() {
                 ·
               </span>
               <a href="#/about">About this product</a>
+              <span className="bs-byline__dot" aria-hidden="true">
+                ·
+              </span>
+              <a href="#/privacy">Privacy and retention</a>
               <span className="bs-byline__dot" aria-hidden="true">
                 ·
               </span>

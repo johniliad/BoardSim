@@ -76,7 +76,7 @@ export default function Demo() {
     <section className="bs-section">
       <div className="bs-container bs-reading">
         <p className="bs-eyebrow">Board challenge · not scored · nothing stored</p>
-        <h1>See how a decision becomes a score</h1>
+        <h1>See the scoring mechanism</h1>
         <p className="bs-lead">{demo.note}</p>
         <DemoBody
           stage={stage}
@@ -134,7 +134,7 @@ function DemoBody({
         <p>
           A scored run adds the three things this challenge leaves out: regulatory guards that can
           suppress a rule, a single clamp per dimension, and one integer total. It also stores an
-          stored event record and a result explanation.
+          event record and a result explanation.
         </p>
         <p className="bs-kpi__meta">
           Nothing from this challenge was saved. There is no profile entry and nothing to delete.

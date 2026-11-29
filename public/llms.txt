@@ -27,15 +27,17 @@ Licence of the interface: free to use, no account, no cost.
 
 Each dimension starts at 70; the rules that fire add or subtract authored deltas;
 the risk-appetite setting adds published modifiers to four rules only; each
-dimension is clipped to 0–100; the weighted sum is divided by 100 and floored.
+dimension is clipped to 0–100; the weighted numerator plus 50 is divided by 100
+and floored, producing conventional half-up integer rounding.
 The formula, the current weights, the appetite modifiers and the score bands are
 rendered live at https://boardsim.iliadis.net/#/methodology from the same policy
 the engine uses.
 
 ## What it is not
 
-- Not a psychometric instrument: the weights and deltas are authored judgement and
-  have not been calibrated or validated.
+- Not a psychometric instrument: the weights and original deltas are authored
+  judgement. The current ruleset includes a documented enumeration-informed
+  rebalance, but that corpus balancing is not validation of people.
 - Not legal advice: the regulatory panel is a separate applicability assessment
   derived from authored facts, and instruments that require counsel say so.
 - Not a compliance certification. A score reflects agreement with the published
@@ -49,25 +51,38 @@ this product's content without executing JavaScript.
 - https://boardsim.iliadis.net/v1/health — release, pins, schema and store status.
 - https://boardsim.iliadis.net/v1/methodology — the health payload plus the
   methodology note.
-- https://boardsim.iliadis.net/v1/scenarios — the fourteen scenarios: title,
-  sector, difficulty, stage and option structure.
+- https://boardsim.iliadis.net/v1/scenarios — the fourteen-scenario catalogue:
+  identifier, content version, title, sector, track and available difficulties.
+  Stage text and options are issued inside a run rather than in this catalogue.
 - https://boardsim.iliadis.net/v1/glossary — 10 dimensions with weights, 47
   decision rules with rationale and NIST CSF 2.0 function, 28 regulatory
   instruments with official sources, and the appetite/band/difficulty settings.
 - https://boardsim.iliadis.net/v1/demo — the demo run (no stored state).
   POST /v1/demo/decide chooses a stage option in the demo.
 - POST https://boardsim.iliadis.net/v1/runs — create a run; then
-  POST /v1/runs/{id}/decisions, POST /v1/runs/{id}/board and POST
-  /v1/runs/{id}/score.
+  POST /v1/runs/{id}/decisions for each stage and POST /v1/runs/{id}/board.
+  Submitting the board pack locks the board, scores the run and finalises it;
+  there is no separate /score endpoint.
+- GET https://boardsim.iliadis.net/v1/runs/{id} — current run state.
+  DELETE /v1/runs/{id} physically erases the run and its evidence.
 - GET https://boardsim.iliadis.net/v1/runs/{id}/explain — the pinned-release explanation:
   score, dimensions, contributions, rule trace, authored consequences per
   decision snapshots, regulatory panel, stored/reconstructed score comparison,
   governance flags and the run-integrity check.
-- POST https://boardsim.iliadis.net/v1/shares — mint a read-only result link;
+- GET https://boardsim.iliadis.net/v1/runs/{id}/counterfactuals — the exact
+  effect of substituting one recorded decision through the same pinned release.
+- POST https://boardsim.iliadis.net/v1/profiles — aggregate 3–5 completed runs,
+  segmented by exact policy/content/difficulty-view hashes and difficulty.
+- POST https://boardsim.iliadis.net/v1/shares — mint a read-only portfolio link;
   GET /v1/shares/{token} reads it, DELETE revokes it.
+- GET https://boardsim.iliadis.net/v1/difficulties and
+  /v1/board-rubric?difficulty=leadership — the available projections and their
+  structured board fields.
+- GET https://boardsim.iliadis.net/v1/refs/REG-xxx — the official source metadata
+  behind a regulatory reference.
 
-Writes are rate limited per client (10 run creations, 30 decisions, 10 shares and
-120 reads per minute); a refused write answers 429 with `Retry-After`.
+Requests are rate limited per client (10 run creations, 30 decisions, 10 shares and
+120 reads per minute); a refused request answers 429 with `Retry-After`.
 
 ## Pages
 
@@ -76,6 +91,8 @@ Writes are rate limited per client (10 run creations, 30 decisions, 10 shares an
 - https://boardsim.iliadis.net/#/glossary — every term, rule and instrument.
 - https://boardsim.iliadis.net/#/methodology — the formula and the pinned policy.
 - https://boardsim.iliadis.net/#/about — provenance, limitations, author.
+- https://boardsim.iliadis.net/#/privacy — operational retention, export,
+  deletion and sharing notice.
 
 ## Citation
 

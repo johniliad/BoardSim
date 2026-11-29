@@ -21,15 +21,28 @@ declare(strict_types=1);
  *   - the origin answers only what Cloudflare forwarded: a request without
  *     X-Origin-Secret is refused (requirements/12_CLOUDFLARE_ORIGIN_LOCK.md).
  *
- * Read-only: it creates nothing, so it is safe to point at production. Exit code
- * 0 only when every check passes.
+ * Read-only against the application: it creates no runs, so it is safe to point
+ * at production. On a stamped deployment it writes only its own scheduler
+ * heartbeat. Exit code 0 only when every check passes.
  */
+
+require __DIR__ . '/../src/bootstrap.php';
+
+use BoardSim\Infrastructure\SchedulerStatus;
+
 $root = dirname(__DIR__);
 $base = '';
 $configPath = '';
 $secretFile = '';
 $requireReady = false;
 $expectRelease = '';
+$directOriginIp = '';
+
+$verifyHeartbeatStatus = 'failed';
+$verifyHeartbeatMessage = 'terminated before completion';
+register_shutdown_function(static function () use (&$verifyHeartbeatStatus, &$verifyHeartbeatMessage, $root): void {
+    SchedulerStatus::record($root, 'verify', $verifyHeartbeatStatus, $verifyHeartbeatMessage);
+});
 
 foreach ($argv as $arg) {
     if (str_starts_with($arg, '--base=')) {
@@ -46,6 +59,10 @@ foreach ($argv as $arg) {
 
     if (str_starts_with($arg, '--expect-release=')) {
         $expectRelease = substr($arg, strlen('--expect-release='));
+    }
+
+    if (str_starts_with($arg, '--direct-origin-ip=')) {
+        $directOriginIp = substr($arg, strlen('--direct-origin-ip='));
     }
 
     if ($arg === '--require-ready') {
@@ -87,6 +104,10 @@ $base = rtrim($base, '/');
 
 if ($base !== '' && preg_match('#^https?://#', $base) !== 1) {
     $base = 'https://' . $base;
+}
+
+if ($directOriginIp === '') {
+    $directOriginIp = trim((string) ($hostConfig['direct_origin_ip'] ?? ''));
 }
 
 if ($base === '' || preg_match('#^https?://[^/]+#', $base) !== 1) {
@@ -172,17 +193,17 @@ function answeredBySpaFallback(array $response): bool
  *
  * @return array{status: int, headers: array<string, string>, body: string, error: string|null}
  */
-function httpGet(string $url, bool $withOriginSecret = true): array
+function httpGet(string $url, bool $withOriginSecret = true, string $resolveIp = ''): array
 {
     if (function_exists('curl_init')) {
-        return curlGet($url, $withOriginSecret);
+        return curlGet($url, $withOriginSecret, $resolveIp);
     }
 
     if (str_starts_with($url, 'http://') || extension_loaded('openssl')) {
-        return streamGet($url, $withOriginSecret);
+        return streamGet($url, $withOriginSecret, $resolveIp);
     }
 
-    return curlCliGet($url, $withOriginSecret);
+    return curlCliGet($url, $withOriginSecret, $resolveIp);
 }
 
 /**
@@ -202,9 +223,29 @@ function originAuthHeaders(bool $withOriginSecret): array
 }
 
 /**
+ * curl-style host:port:ip resolution override, or null when not requested.
+ */
+function resolveOverride(string $url, string $ip): ?string
+{
+    if ($ip === '') {
+        return null;
+    }
+
+    $parts = parse_url($url);
+
+    if (!is_array($parts) || !isset($parts['host'])) {
+        return null;
+    }
+
+    $port = (int) ($parts['port'] ?? (($parts['scheme'] ?? 'https') === 'http' ? 80 : 443));
+
+    return $parts['host'] . ':' . $port . ':' . $ip;
+}
+
+/**
  * @return array{status: int, headers: array<string, string>, body: string, error: string|null}
  */
-function curlGet(string $url, bool $withOriginSecret = true): array
+function curlGet(string $url, bool $withOriginSecret = true, string $resolveIp = ''): array
 {
     $status = 0;
     $headers = [];
@@ -214,6 +255,12 @@ function curlGet(string $url, bool $withOriginSecret = true): array
 
     if ($handle === false) {
         return ['status' => 0, 'headers' => [], 'body' => '', 'error' => 'curl_init failed'];
+    }
+
+    $resolve = resolveOverride($url, $resolveIp);
+
+    if ($resolve !== null) {
+        curl_setopt($handle, CURLOPT_RESOLVE, [$resolve]);
     }
 
     curl_setopt_array($handle, [
@@ -244,8 +291,12 @@ function curlGet(string $url, bool $withOriginSecret = true): array
 /**
  * @return array{status: int, headers: array<string, string>, body: string, error: string|null}
  */
-function streamGet(string $url, bool $withOriginSecret = true): array
+function streamGet(string $url, bool $withOriginSecret = true, string $resolveIp = ''): array
 {
+    if ($resolveIp !== '') {
+        return ['status' => 0, 'headers' => [], 'body' => '', 'error' => 'direct-origin resolution requires curl'];
+    }
+
     $status = 0;
     $headers = [];
     $ingest = ingestLine($status, $headers);
@@ -282,7 +333,7 @@ function streamGet(string $url, bool $withOriginSecret = true): array
 /**
  * @return array{status: int, headers: array<string, string>, body: string, error: string|null}
  */
-function curlCliGet(string $url, bool $withOriginSecret = true): array
+function curlCliGet(string $url, bool $withOriginSecret = true, string $resolveIp = ''): array
 {
     $descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
 
@@ -293,6 +344,13 @@ function curlCliGet(string $url, bool $withOriginSecret = true): array
     foreach (originAuthHeaders($withOriginSecret) as $header) {
         $command[] = '-H';
         $command[] = $header;
+    }
+
+    $resolve = resolveOverride($url, $resolveIp);
+
+    if ($resolve !== null) {
+        $command[] = '--resolve';
+        $command[] = $resolve;
     }
 
     $command[] = $url;
@@ -414,8 +472,14 @@ if ($loopback) {
         'no origin secret: pass --origin-secret-file= or --config=deploy/host.config.php, '
             . 'or set BOARDSIM_CF_ORIGIN_SECRET — a locked origin answers 403 without it'
     );
+} elseif ($directOriginIp === '') {
+    printf(
+        "  SKIP  direct origin address is not configured; the public edge cannot prove the lock\n"
+            . "        because Cloudflare's Transform Rule adds X-Origin-Secret before forwarding.\n"
+            . "        set direct_origin_ip in deploy/host.config.php or pass --direct-origin-ip=\n"
+    );
 } else {
-    $unauthenticated = httpGet($base . '/', false);
+    $unauthenticated = httpGet($base . '/', false, $directOriginIp);
 
     if ($unauthenticated['status'] === 0 && str_contains((string) $unauthenticated['error'], 'no HTTPS transport')) {
         fwrite(STDERR, "\n" . $unauthenticated['error'] . "\n");
@@ -423,14 +487,24 @@ if ($loopback) {
     }
 
     expect(
-        'a request that did not come through Cloudflare is refused',
+        'a direct-origin request without the Cloudflare secret is refused',
         $unauthenticated['status'] === 403,
         $unauthenticated,
         sprintf(
-            'HTTP %d without X-Origin-Secret — the lock in .htaccess is not in force '
+            'HTTP %d without X-Origin-Secret at origin %s — the lock in .htaccess is not in force '
                 . '(requirements/12_CLOUDFLARE_ORIGIN_LOCK.md)',
-            $unauthenticated['status']
+            $unauthenticated['status'],
+            $directOriginIp
         )
+    );
+
+    $authenticated = httpGet($base . '/', true, $directOriginIp);
+
+    expect(
+        'a direct-origin request with the Cloudflare secret reaches the origin',
+        $authenticated['status'] > 0 && $authenticated['status'] < 400,
+        $authenticated,
+        sprintf('HTTP %d with X-Origin-Secret at origin %s', $authenticated['status'], $directOriginIp)
     );
 }
 
@@ -945,6 +1019,9 @@ if ($dotfile['status'] === 403) {
 }
 
 printf("\n%d passed, %d failed, %d warnings\n", $passed, $failed, $warned);
+
+$verifyHeartbeatStatus = $failed === 0 ? 'success' : 'failed';
+$verifyHeartbeatMessage = sprintf('%d passed, %d failed, %d warnings', $passed, $failed, $warned);
 
 exit($failed === 0 ? 0 : 1);
 

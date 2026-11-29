@@ -10,6 +10,7 @@ import {
   shareToken,
 } from './profileStore';
 import { navigate } from './nav';
+import { downloadJson } from './download';
 import { dimensionName, useGlossary } from './glossary';
 import Term from './Term';
 
@@ -203,7 +204,7 @@ export default function Profile() {
                 <span className="bs-kpi__meta">
                   {data === null
                     ? ''
-                    : `deleted ${data.retention.run_retention_days} days after finishing`}
+                    : `purge deadline ${data.retention.run_retention_days} days after finishing`}
                 </span>
               </div>
             </div>
@@ -221,6 +222,29 @@ export default function Profile() {
                 </p>
               )}
             {data !== null && <p className="bs-notice">{data.retention.note}</p>}
+
+            {data !== null && (
+              <div className="bs-card bs-mb-5">
+                <p className="bs-eyebrow bs-mt-0">Export</p>
+                <p className="bs-kpi__meta bs-mt-0">
+                  Downloads the profile exactly as the API resolved it: scores, segments,
+                  caveats, selection diagnostics and retention metadata. Exporting does not extend
+                  retention.
+                </p>
+                <button
+                  className="bs-button bs-button--secondary"
+                  type="button"
+                  onClick={() =>
+                    downloadJson(
+                      `boardsim-profile-${new Date().toISOString().slice(0, 10)}.json`,
+                      data,
+                    )
+                  }
+                >
+                  Download profile JSON
+                </button>
+              </div>
+            )}
 
             <SharePanel
               token={token}
@@ -272,7 +296,7 @@ function SharePanel({ token, share, eligible, busy, onCreate, onRevoke }: ShareP
         <>
           <p className="bs-kpi__meta bs-mt-0">
             Creates an unguessable link, valid for up to 7 days, that shows this profile read-only.
-            It expires sooner when the oldest selected run reaches deletion. Anyone holding it can
+            It expires sooner when the oldest selected run reaches its retention deadline. Anyone holding it can
             read the profile; revoking does not delete your runs.
           </p>
           <button
@@ -287,8 +311,10 @@ function SharePanel({ token, share, eligible, busy, onCreate, onRevoke }: ShareP
       ) : (
         <>
           <p className="bs-kpi__meta bs-mt-0">
-            A link is live for up to 7 days and never beyond the oldest selected run. The token is
-            shown once and cannot be recovered — if you lose it, revoke and create a new one.
+            A link is live for up to 7 days and never beyond the oldest selected run. The server
+            stores only its hash; this browser keeps the active token so it can revoke or replace the
+            link. If that browser state and your copy of the link are both lost, the server cannot
+            recover the token, but expiry still applies.
           </p>
           {share !== null && (
             <p className="bs-mono bs-break-all">

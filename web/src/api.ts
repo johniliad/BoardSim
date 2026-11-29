@@ -92,6 +92,8 @@ export interface Health {
   regulatory_bundle_sha256: string;
   content_version: string;
   content_sha256: string;
+  difficulty_views_version: string;
+  difficulty_views_sha256: string;
   scenarios: number;
   integrity_controls: string[];
   mode?: string;

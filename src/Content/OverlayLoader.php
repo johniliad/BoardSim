@@ -29,8 +29,37 @@ final class OverlayLoader
         'REQUIRES_HUMAN_REVIEW',
     ];
 
-    public function __construct(private readonly string $projectRoot)
+    private ?string $overlayDirectory = null;
+
+    public function __construct(
+        private readonly string $projectRoot,
+        private readonly ?string $version = null,
+        private readonly ?string $contentVersion = null,
+    ) {
+    }
+
+    /**
+     * Active plus retained regulatory overlay versions. Retention is deliberately
+     * directory-based: deploying a new overlay must not require a database lookup
+     * before the exact historical artifact can be interpreted.
+     *
+     * @return list<string>
+     */
+    public static function availableVersions(string $projectRoot): array
     {
+        $versions = [];
+        $active = $projectRoot . '/content/overlays/regulatory_instruments.yaml';
+
+        if (is_file($active)) {
+            $doc = Yaml::parse((string) file_get_contents($active));
+            $versions[] = (string) ($doc['regulatory_overlay_version'] ?? '');
+        }
+
+        foreach (glob($projectRoot . '/content/overlays/archive/regulatory-*', GLOB_ONLYDIR) ?: [] as $directory) {
+            $versions[] = substr(basename($directory), strlen('regulatory-'));
+        }
+
+        return array_values(array_unique(array_filter($versions, static fn (string $v): bool => $v !== '')));
     }
 
     /**
@@ -43,7 +72,7 @@ final class OverlayLoader
         $scenarioFacts = $this->loadScenarioFacts($vocabulary);
         [$ruleDefinitions, $bindings] = $this->loadGuards($instruments, $scenarioFacts);
 
-        $pinned = (new PinnedScenarios($this->projectRoot))->loadAll();
+        $pinned = (new PinnedScenarios($this->projectRoot, $this->contentVersion))->loadAll();
         $this->crossValidate($pinned, $instruments, $scenarioFacts, $ruleDefinitions, $bindings);
 
         $reportingIds = [];
@@ -781,7 +810,7 @@ final class OverlayLoader
 
         return [
             'schema_version' => '1.0.0',
-            'regulatory_overlay_version' => '1.1.0',
+            'regulatory_overlay_version' => $this->overlayVersion(),
             'ruleset_version' => '1.0.0',
             'scenario_versions' => $scenarioPayload,
             'instruments' => $instrumentPayload,
@@ -801,12 +830,67 @@ final class OverlayLoader
      */
     private function readYaml(string $file): array
     {
-        $path = $this->projectRoot . '/content/overlays/' . $file;
+        $path = $this->overlayDirectory() . '/' . $file;
 
         if (!is_file($path)) {
-            throw new RuntimeException("Missing overlay file {$file}");
+            throw new RuntimeException("Missing overlay file {$file} for version " . ($this->version ?? 'active'));
         }
 
-        return Yaml::parse((string) file_get_contents($path));
+        $doc = Yaml::parse((string) file_get_contents($path));
+
+        if ($file !== 'predicate_vocabulary.yaml') {
+            $version = (string) ($doc['regulatory_overlay_version'] ?? '');
+
+            if ($version === '') {
+                throw new RuntimeException("{$file} does not declare regulatory_overlay_version");
+            }
+
+            if ($this->version !== null && $version !== $this->version) {
+                throw new RuntimeException("{$file} is regulatory overlay {$version}, expected {$this->version}");
+            }
+        }
+
+        return $doc;
+    }
+
+    private function overlayDirectory(): string
+    {
+        if ($this->overlayDirectory !== null) {
+            return $this->overlayDirectory;
+        }
+
+        $active = $this->projectRoot . '/content/overlays';
+
+        if ($this->version === null) {
+            return $this->overlayDirectory = $active;
+        }
+
+        $activeFile = $active . '/regulatory_instruments.yaml';
+        $activeVersion = is_file($activeFile)
+            ? (string) (Yaml::parse((string) file_get_contents($activeFile))['regulatory_overlay_version'] ?? '')
+            : '';
+
+        $archive = $active . '/archive/regulatory-' . $this->version;
+
+        // An explicit version reads the retained copy when one exists, even if
+        // its version is still active. Otherwise a byte drift inside the archive
+        // would be invisible precisely because the active files still load.
+        if (is_dir($archive)) {
+            return $this->overlayDirectory = $archive;
+        }
+
+        if ($activeVersion === $this->version) {
+            return $this->overlayDirectory = $active;
+        }
+
+        throw new RuntimeException('Missing retained regulatory overlay version ' . $this->version);
+    }
+
+    private function overlayVersion(): string
+    {
+        $path = $this->overlayDirectory() . '/regulatory_instruments.yaml';
+        $doc = Yaml::parse((string) file_get_contents($path));
+
+        return (string) ($doc['regulatory_overlay_version'] ?? '');
     }
 }

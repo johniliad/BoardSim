@@ -1,6 +1,6 @@
 # Error pages
 
-Four statuses and one stylesheet, in the site's own design, shipped as static
+Five statuses and one stylesheet, in the site's own design, shipped as static
 files so they work when PHP does not.
 
 | Status | Page | Shown when |

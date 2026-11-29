@@ -96,7 +96,7 @@ function GlossaryDrawer({ term, onClose }: { term: string | null; onClose: () =>
         }
       }}
     >
-      <aside className="bs-drawer" role="dialog" aria-label="Glossary">
+      <aside className="bs-drawer" role="dialog" aria-modal="true" aria-label="Glossary">
         <div className="bs-drawer__head">
           <p className="bs-eyebrow bs-m-0">
             Glossary
@@ -123,9 +123,9 @@ export function GlossaryPage({ term }: { term: string | null }) {
         <p className="bs-eyebrow">Glossary</p>
         <h1>What the codes mean</h1>
         <p className="bs-lead">
-          Every identifier the interface uses, with the wording the scoring policy, the regulatory
-          registry and the difficulty overlay already carry. Nothing here is written twice: this page
-          is a rendering of those artefacts.
+          The scoring, regulatory and run-setting identifiers the interface uses, with the wording
+          the scoring policy, the regulatory registry and the difficulty overlay already carry.
+          Nothing here is written twice: this page is a rendering of those artefacts.
         </p>
         <GlossaryPanel term={term} />
       </div>

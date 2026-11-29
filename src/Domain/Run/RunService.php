@@ -7,6 +7,7 @@ namespace BoardSim\Domain\Run;
 use BoardSim\Content\BundleSeeder;
 use BoardSim\Content\CanonicalJson;
 use BoardSim\Content\EvidenceJson;
+use BoardSim\Content\OverlayLoader;
 use BoardSim\Content\PinnedScenarios;
 use BoardSim\Content\ScoringPolicyLoader;
 use BoardSim\Content\Glossary;
@@ -19,6 +20,7 @@ use BoardSim\Domain\Scoring\DimensionComparison;
 use BoardSim\Domain\Scoring\FiringBuilder;
 use BoardSim\Domain\Scoring\OptionLookup;
 use BoardSim\Infrastructure\Release;
+use BoardSim\Infrastructure\SchedulerStatus;
 
 /**
  * Server-authoritative run orchestration.
@@ -120,15 +122,24 @@ final class RunService
      */
     public function health(): array
     {
+        $release = $this->projectRoot !== null
+            ? Release::load($this->projectRoot)
+            : ['version' => 'unreleased', 'sha256' => null, 'built_at' => null, 'commit' => null];
+
         $deployment = [
-            'release' => $this->projectRoot !== null
-                ? Release::load($this->projectRoot)
-                : ['version' => 'unreleased', 'sha256' => null, 'built_at' => null, 'commit' => null],
+            'release' => $release,
             'database' => ['reachable' => true, 'schema' => 'n/a', 'applied' => [], 'error' => null],
             'bundles' => ['seeded' => null, 'expected' => null, 'missing' => []],
+            'scheduler' => $this->projectRoot !== null
+                ? SchedulerStatus::summarize($this->projectRoot, $release['built_at'])
+                : ['status' => 'unavailable', 'stale_after_seconds' => null, 'jobs' => []],
         ];
 
         $ready = true;
+
+        if (($deployment['scheduler']['status'] ?? 'ok') === 'attention') {
+            $ready = false;
+        }
 
         if ($this->store instanceof StoreDiagnostics) {
             $database = $this->store->describe();
@@ -151,14 +162,14 @@ final class RunService
                 $deployment['database']['hint'] = 'The database is not reachable. Check config.local.php '
                     . 'in the backend directory, then run bin/migrate.php from cron.';
             } elseif ($database['schema'] !== 'ok') {
-                $deployment['database']['hint'] = 'Schema is not complete. Run bin/migrate.php from cron, '
-                    . 'or apply dist/install.sql in phpMyAdmin.';
+                $deployment['database']['hint'] = 'Schema is not complete. Run bin/migrate.php from cron. On a fresh schema only, '
+                    . 'apply the build artefact install.sql in phpMyAdmin.';
             } elseif ($missing !== []) {
                 $deployment['database']['hint'] = 'The pinned bundles are not recorded. '
                     . 'Run bin/migrate.php from cron; it seeds them idempotently.';
             }
 
-            $ready = $database['reachable'] && $database['schema'] === 'ok' && $missing === [];
+            $ready = $ready && $database['reachable'] && $database['schema'] === 'ok' && $missing === [];
         }
 
         return [
@@ -886,22 +897,26 @@ final class RunService
 
     /**
      * The retention job's one operation. Physically deletes everything past the
-     * ceiling and reports exactly what went, so a cron log is an audit trail.
+     * deadline and reports exactly what went, so a cron log is an audit trail.
      *
      * @return array<string, mixed>
      */
     public function purgeExpired(?string $nowUtc = null): array
     {
+        $now = $nowUtc ?? gmdate('Y-m-d\TH:i:s\Z');
         $cutoff = $this->retention->cutoff($nowUtc);
         $purged = $this->store->purgeBefore($cutoff);
+        $sharesPurged = $this->shareStore->purgeBefore($now);
 
         return [
             'cutoff_utc' => $cutoff,
             'purged' => count($purged),
             'run_ids' => $purged,
+            'shares_purged' => $sharesPurged,
             'retention_days' => $this->retention->runRetentionDays(),
-            'note' => 'Runs past the retention ceiling were physically deleted, not flagged. '
-                . 'Their event logs no longer exist to verify, which is what deletion means.',
+            'note' => 'Runs past the retention deadline were physically deleted, not flagged. '
+                . 'Expired or revoked share-token rows were removed too. Their event logs no longer '
+                . 'exist to verify, which is what deletion means.',
         ];
     }
 
@@ -1676,8 +1691,8 @@ final class RunService
     /**
      * Resolve the exact artifacts pinned by a run. Policy and scenario-content
      * versions retained in the repository are loaded by version and then verified
-     * by hash. Regulatory and difficulty artifacts are reused only when the active
-     * retained copies match the run exactly; otherwise interpretation fails closed.
+     * by hash. Regulatory overlays retained in content/overlays/archive are scanned
+     * for the pinned hash; otherwise interpretation fails closed.
      *
      * @param array<string, mixed> $run
      */
@@ -1691,7 +1706,27 @@ final class RunService
             throw DomainError::releaseUnavailable('Historical release loading requires a project root');
         }
 
-        if (!hash_equals((string) $this->regulatory['bundle_sha256'], (string) ($run['regulatory_bundle_sha256'] ?? ''))) {
+        $regulatory = null;
+        $pinnedRegulatoryHash = (string) ($run['regulatory_bundle_sha256'] ?? '');
+
+        foreach (OverlayLoader::availableVersions($this->projectRoot) as $overlayVersion) {
+            try {
+                $candidate = (new OverlayLoader(
+                    $this->projectRoot,
+                    $overlayVersion,
+                    (string) ($run['content_version'] ?? '')
+                ))->load();
+            } catch (\Throwable) {
+                continue;
+            }
+
+            if (hash_equals((string) $candidate['bundle_sha256'], $pinnedRegulatoryHash)) {
+                $regulatory = $candidate;
+                break;
+            }
+        }
+
+        if ($regulatory === null) {
             throw DomainError::releaseUnavailable(
                 "Run {$run['run_id']} requires regulatory artifacts not retained by this deployment"
             );
@@ -1733,7 +1768,7 @@ final class RunService
 
         $context = new self(
             $this->store,
-            $this->regulatory,
+            $regulatory,
             $policy,
             $content,
             $pinned->contentVersion(),

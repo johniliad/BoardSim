@@ -154,6 +154,39 @@ function checkShell(string $label, string $html, string $canonical, string $ogTi
  * `npm run build`; this re-hashes the assets independently, so a stale or
  * missing pin fails the front-end job rather than a visitor's browser.
  */
+function assertNoUnreferencedHashedAssets(string $html): void
+{
+    $assetsDirectory = dirname(__DIR__) . '/public/app/assets';
+
+    if (!is_dir($assetsDirectory)) {
+        check('the built asset directory exists', false, $assetsDirectory . ' is missing');
+
+        return;
+    }
+
+    $referenced = [];
+
+    if (preg_match_all('#/app/assets/([A-Za-z0-9_.-]+\.(?:js|css))#', $html, $matches) > 0) {
+        $referenced = array_flip($matches[1]);
+    }
+
+    $extras = [];
+
+    foreach (glob($assetsDirectory . '/index-*.{js,css}', GLOB_BRACE) ?: [] as $file) {
+        if (!isset($referenced[basename($file)])) {
+            $extras[] = basename($file);
+        }
+    }
+
+    sort($extras);
+
+    check(
+        'no stale hashed index assets survive in the build output',
+        $extras === [],
+        implode(', ', $extras)
+    );
+}
+
 function assertShellSubresourceIntegrity(string $html): void
 {
     $tags = [];
@@ -219,8 +252,18 @@ if (!is_file($builtPath)) {
         );
     }
 } else {
-    checkShell('public/app/index.html', (string) file_get_contents($builtPath), $canonical, $ogTitle);
-    assertShellSubresourceIntegrity((string) file_get_contents($builtPath));
+    $builtHtml = (string) file_get_contents($builtPath);
+    checkShell('public/app/index.html', $builtHtml, $canonical, $ogTitle);
+    assertShellSubresourceIntegrity($builtHtml);
+    assertNoUnreferencedHashedAssets($builtHtml);
+
+    foreach (glob($root . '/public/app/*', GLOB_ONLYDIR) ?: [] as $directory) {
+        check(
+            'the built shell has no unexpected nested directory ' . basename($directory),
+            basename($directory) === 'assets',
+            'public/app/' . basename($directory) . ' would be packaged into the deployment artefact'
+        );
+    }
 }
 
 section('robots.txt');
@@ -314,7 +357,8 @@ $appSource = (string) file_get_contents($root . '/web/src/App.tsx');
 $homeSource = (string) file_get_contents($root . '/web/src/Home.tsx');
 
 check('the header renders the mark', str_contains($appSource, 'src="/app/boardsim-mark.svg"'));
-check('the homepage renders the explainer image', str_contains($homeSource, 'src="/app/boardsim-hero.webp"'));
+check('the homepage renders the explainer image', str_contains($homeSource, 'src="/app/boardsim-hero-600.webp"')
+        && str_contains($homeSource, 'boardsim-hero-1200.webp 1200w'));
 check(
     'the header no longer draws its own letters',
     preg_match('#className="bs-brand__mark"[^>]*>\s*BS#', $appSource) !== 1

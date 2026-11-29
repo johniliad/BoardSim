@@ -44,6 +44,36 @@ export default function RunView({ runId }: { runId: string }) {
     void load();
   }, [load]);
 
+  // Keyboard parity for the three decisive controls. A/B/C are printed on the
+  // choices already, so they are discoverable without a separate legend. Modifier
+  // chords are left to the browser.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (run?.stage === undefined || run.state === 'BOARD_OPEN') return;
+
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement
+        || target instanceof HTMLTextAreaElement
+        || target instanceof HTMLSelectElement
+        || (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const key = event.key.toUpperCase();
+      const option = run.stage.options.find((entry) => entry.id === key);
+
+      if (option !== undefined) {
+        setChosen(option.id);
+      }
+    };
+
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [run]);
+
   const confirm = useCallback(async () => {
     if (run === null || run.stage === undefined || chosen === null) return;
 
@@ -125,6 +155,9 @@ export default function RunView({ runId }: { runId: string }) {
   return (
     <section className="bs-section">
       <div className="bs-container">
+        <div className="bs-visually-hidden" role="status" aria-live="polite">
+          {STAGE_LABEL[stage.stage_id] ?? stage.stage_id} is open. {stage.inject}
+        </div>
         <RunHeader run={run} />
 
         <div className="bs-stack bs-mt-5">
@@ -182,7 +215,8 @@ export default function RunView({ runId }: { runId: string }) {
               {busy ? 'Recording…' : 'Confirm decision'}
             </button>
             <span className="bs-kpi__meta">
-              Decisions are final. A fresh attempt always begins a new run.
+              Decisions are final. Press A, B or C to choose; then confirm. A fresh attempt always
+              begins a new run.
             </span>
           </div>
 
@@ -215,11 +249,12 @@ function RunHeader({ run }: { run: Run }) {
         <span className="bs-badge bs-badge--accent">{humanise(run.state)}</span>
       </div>
 
-      <ol className="bs-progress">
+      <ol className="bs-progress" aria-label="Run progress">
         {STAGE_ORDER.map((stageId, index) => (
           <li
             key={stageId}
             data-state={index < currentIndex ? 'done' : index === currentIndex ? 'current' : 'todo'}
+            aria-current={index === currentIndex ? 'step' : undefined}
           >
             {STAGE_LABEL[stageId]}
           </li>

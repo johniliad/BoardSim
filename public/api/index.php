@@ -7,8 +7,8 @@ declare(strict_types=1);
  *
  * The server is authoritative: the client submits a choice id and an idempotency
  * key, and every number in the response is derived from the release currently
- * loaded by the server. Run pins are recorded provenance; they do not yet select
- * a historical release context.
+ * loaded by the server. Run pins select the matching retained release context;
+ * interpretation fails closed when a required historical artifact is absent.
  *
  * BOARDSIM_DEV=1 swaps the MySQL store for the in-memory one and reports
  * mode=dev on /v1/health. It exists so the front end can be developed without a

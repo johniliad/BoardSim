@@ -6,24 +6,26 @@ Two artefacts are measured separately and never merged:
   published oracle in `09_REPLAY_REPORT.md`;
 - the **executive** baseline (four board fields), which has its own distribution.
 
-Both are produced by `bin/enumerate.php --difficulty=<view>` over content 1.1.0 with
-ruleset 1.1.0 (the calibration overlay applied), 14 scenarios × 27 stage paths ×
-3 risk appetites × 2 board extremes.
+Both are produced by `bin/enumerate.php --difficulty=<view>` over the current
+ruleset/content 1.3.2 with difficulty projection 1.0.0: 14 scenarios × 27 stage paths ×
+3 risk appetites × 2 board extremes. The reports are
+`reports/enumeration-1.3.2-leadership.json` and
+`reports/enumeration-1.3.2-executive.json`.
 
 ## Measured enumerations
 
 | View | Board fields | Runs | Min | Max | Mean | Always-A spread |
 | --- | --- | --- | --- | --- | --- | --- |
-| leadership | 7 | 2268 | 61 | 79 | 70.7160 | 9.87 |
-| executive | 4 | 2268 | 61 | 79 | 70.3818 | 9.81 |
+| leadership | 7 | 2268 | 61 | 79 | 70.7800 | 9.78 |
+| executive | 4 | 2268 | 61 | 79 | 70.4431 | 9.71 |
 
 Mean-by-number-of-A-choices, which is where the projection shows up:
 
 | A choices | Runs | Leadership mean | Executive mean | Difference |
 | --- | --- | --- | --- | --- |
-| 0 | 672 | 67.42 | 67.09 | −0.33 |
-| 1 | 1008 | 70.71 | 70.40 | −0.31 |
-| 2 | 504 | 74.02 | 73.64 | −0.38 |
+| 0 | 672 | 67.51 | 67.19 | −0.32 |
+| 1 | 1008 | 70.78 | 70.46 | −0.32 |
+| 2 | 504 | 74.05 | 73.67 | −0.38 |
 | 3 | 84 | 77.29 | 76.90 | −0.39 |
 
 Every bucket shifts down. Both views replay byte-identically, and the executive
@@ -34,19 +36,24 @@ coverage, stage monotonicity, guard behaviour).
 
 The executive view drops exactly three board rules — the substantiation tests for
 board impact, uncertainty and residual risk. Each is a `+2` delta, and the weights
-are BI 12, RJ 14, RE 7, so the pre-rounding numerator differs by
-`2 × (12 + 14 + 7) = 66` hundredths.
+are BI 12, RJ 14, RE 7. When those fields are substantiated, the pre-rounding
+numerator therefore differs by `2 × (12 + 14 + 7) = 66` hundredths. When they are
+declined, they fire in neither view and the numerator difference is zero; the
+enumeration deliberately contains both board extremes.
 
 `bin/verify-api.php` asserts this exactly: for BS-001 A,A,A with a fully
 substantiated board, leadership numerator 7753 → score 78, executive numerator
 7687 → score 77, delta 66.
 
-Sixty-six hundredths is less than one point, and the single integer clamp at the end
-absorbs it in most cases. So the honest statement is:
+Sixty-six hundredths is less than one point, and the final half-up rounding step
+absorbs it in most cases. In the measured corpus the leadership numerator is higher
+by 66 in 1,134 full-board runs, equal in the 1,134 no-substantiation runs, and the
+final integer score is equal in 1,504 of 2,268 paired runs and one point higher for
+leadership in 764. So the honest statement is:
 
 > The executive ceiling is strictly lower in exact arithmetic, but after the one
 > permitted rounding step the corpus maximum coincides at 79 for both views. The
-> effect is systematic and visible in the mean (−0.3342) and in every A-count
+> effect is systematic and visible in the mean (−0.3369) and in every A-count
 > bucket, not in the extremes.
 
 A claim that "executive tops out below leadership" would be wrong about the
@@ -68,10 +75,8 @@ Arithmetic follows `02_SCORING_MODEL.md` exactly:
 - the window is **3 to 5** completed scenarios.
 
 Current segmentation. A segment key is
-`ruleset_version | content_version | difficulty`. Scores are not merged across
-different labels in that key. The exact policy/content hashes and the difficulty-
-view hash are not part of the key, so this is version-label separation rather than
-cryptographic identity separation:
+`policy_sha256 | content_sha256 | difficulty_views_sha256 | difficulty`. Scores
+are not merged across different cryptographic identities in that key:
 
 - a ruleset change moves the weights or the calibration;
 - a content change moves option semantics;

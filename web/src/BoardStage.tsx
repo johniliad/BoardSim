@@ -94,8 +94,9 @@ export default function BoardStage({ runId, run }: { runId: string; run: Run }) 
               Prepare · not scored
             </p>
             <p className="bs-kpi__meta bs-mt-0">
-              Three questions the board will ask. Use them to prepare; nothing you type is graded,
-              and nothing on this card can change the score.
+              {rubric.challenges.length === 1 ? 'One question' : `${rubric.challenges.length} questions`}
+              {' '}the board will ask. Use {rubric.challenges.length === 1 ? 'it' : 'them'} to prepare;
+              this card is not an input and cannot change the score.
             </p>
             <ul className="bs-stack bs-list-plain">
               {rubric.challenges.map((card) => (

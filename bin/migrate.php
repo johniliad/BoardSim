@@ -35,9 +35,16 @@ use BoardSim\Content\ScoringPolicyLoader;
 use BoardSim\Infrastructure\DatabaseHandle;
 use BoardSim\Infrastructure\EnvFile;
 use BoardSim\Infrastructure\MysqlRunStore;
+use BoardSim\Infrastructure\SchedulerStatus;
 
 $root = dirname(__DIR__);
 $checkOnly = in_array('--check', $argv, true) || in_array('--dry-run', $argv, true);
+
+$migrateHeartbeatStatus = 'failed';
+$migrateHeartbeatMessage = 'terminated before completion';
+register_shutdown_function(static function () use (&$migrateHeartbeatStatus, &$migrateHeartbeatMessage, $root): void {
+    SchedulerStatus::record($root, 'migrate', $migrateHeartbeatStatus, $migrateHeartbeatMessage);
+});
 
 $local = EnvFile::bootstrap($root);
 
@@ -67,6 +74,8 @@ if ((int) $lock !== 1) {
     // Another cron tick is already working. Not an error: the next tick finishes
     // whatever this one would have done.
     echo "MIGRATE: skipped — another migrate run holds the lock\n";
+    $migrateHeartbeatStatus = 'skipped';
+    $migrateHeartbeatMessage = 'another migrate run holds the lock';
     exit(0);
 }
 
@@ -187,6 +196,7 @@ try {
 
     if ($missing !== []) {
         fwrite(STDERR, 'MIGRATE: FAILED — bundles still missing: ' . implode(', ', $missing) . "\n");
+        $migrateHeartbeatMessage = 'bundles still missing: ' . implode(', ', $missing);
         exit(1);
     }
 
@@ -196,7 +206,11 @@ try {
         $pinned->contentVersion(),
         (string) $policy['ruleset_version']
     );
+
+    $migrateHeartbeatStatus = 'success';
+    $migrateHeartbeatMessage = $checkOnly ? 'check completed' : 'schema and bundles reconciled';
 } catch (Throwable $e) {
+    $migrateHeartbeatMessage = $e->getMessage();
     fwrite(STDERR, 'MIGRATE: FAILED — ' . $e->getMessage() . "\n");
     fwrite(STDERR, "If this is a privilege error, apply dist/install.sql in phpMyAdmin instead.\n");
     exit(1);

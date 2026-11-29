@@ -185,10 +185,43 @@ check(
     preg_match('/--focus-offset:\s*\d+px/', $sheet) === 1
 );
 
+
+echo "
+== Interaction semantics (static source assertions) ==
+";
+
+$runView = (string) file_get_contents($root . '/web/src/RunView.tsx');
+$glossaryUi = (string) file_get_contents($root . '/web/src/GlossaryUi.tsx');
+$app = (string) file_get_contents($root . '/web/src/App.tsx');
+
+check(
+    'the decision stage exposes a live status announcement',
+    str_contains($runView, 'aria-live="polite"') && str_contains($runView, 'bs-visually-hidden')
+);
+check(
+    'the progress list exposes the current step',
+    str_contains($runView, 'aria-label="Run progress"') && str_contains($runView, "aria-current={index === currentIndex ? 'step' : undefined}")
+);
+check(
+    'A/B/C keyboard selection is implemented alongside pointer selection',
+    str_contains($runView, "document.addEventListener('keydown', onKey)")
+        && str_contains($runView, 'entry.id === key')
+);
+check(
+    'the glossary drawer is modal to assistive technology',
+    str_contains($glossaryUi, 'role="dialog"') && str_contains($glossaryUi, 'aria-modal="true"')
+);
+check(
+    'a skip link targets the main content',
+    str_contains($app, 'className="bs-skip"') && str_contains($app, 'href="#main"')
+        && str_contains($app, '<main id="main">')
+);
+
 printf(
-    "\nStatic measurement only: token pairs and declared sizes, not rendered pixels.\n"
+    "\nStatic measurement only: token pairs, declared sizes and source semantics, not rendered pixels.\n"
     . "A browser pass (zoom, 320 px width, keyboard, screen reader) is still required.\n"
 );
+
 printf("\n%d passed, %d failed\n", $passed, $failed);
 
 exit($failed === 0 ? 0 : 1);

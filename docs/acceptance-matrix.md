@@ -6,15 +6,47 @@ proves each one, and — more usefully — which ones nothing proves yet.
 Reproduce everything with:
 
 ```bash
-php bin/verify-manifest.php && php bin/verify-regulatory.php \
-  && php bin/verify-scoring.php && php bin/verify-api.php \
-  && php bin/verify-http.php
+php bin/verify-manifest.php
+php bin/verify-migrations.php
+php bin/verify-regulatory.php
+php bin/verify-scoring.php
+php bin/verify-api.php
+php bin/verify-http.php
+php bin/verify-glossary.php
+php bin/verify-ratelimit.php
+php bin/verify-contrast.php
+php bin/verify-meta.php --require-build
 php bin/enumerate.php --difficulty=leadership
 php bin/enumerate.php --difficulty=executive
+node web/scripts/browser-smoke.mjs --base=http://127.0.0.1:8100
 ```
 
+The browser-smoke command expects the dev origin to be running already, for example
+`BOARDSIM_DEV=1 php -S 127.0.0.1:8100 -t public web/dev-router.php`.
+
 Statuses: **proven** (an assertion fails if it regresses) · **partial** ·
-**gap** (nothing checks it) · **by design** (deliberately not implemented).
+**gap** (nothing checks it) · **by design** (deliberately not implemented) ·
+**measured** (automated/static evidence exists, but the human-factor item still
+needs a manual pass).
+
+The pinned files under `requirements/` are the design baseline, not a live endpoint
+index. In particular, the YAML in `engine/CONFIG.md` is the immutable ruleset-1.0.0
+baseline: its ±2 appetite modifiers and 90/80/70/60 ladder are historical inputs,
+while the live policy is produced by applying `content/overlays/scoring_calibration.yaml`
+(ruleset 1.3.2). The implemented public surface is the router contract documented in
+`README.md` and `public/llms.txt`; intentional or remaining deviations are recorded
+here rather than by silently rewriting the pinned specification.
+
+## 01 — implemented API surface versus the design baseline
+
+| Requirement | Status | Evidence |
+| --- | --- | --- |
+| Scenario catalogue is public without option scoring deltas | proven | `GET /v1/scenarios` returns catalogue metadata; stage text and options are issued only inside a run |
+| `GET /v1/scenarios/:id?version=...` | gap | The router does not expose an individual scenario-detail route; the public catalogue and run creation flow are the implemented surface |
+| `GET /v1/methodology/:version` | gap | The router exposes current `GET /v1/methodology` only. Historical interpretation is resolved through run pins, not a public versioned methodology route |
+| Run creation, decisions, board, status, explanation, counterfactuals and deletion | proven | `POST /v1/runs`, `POST /v1/runs/{id}/decisions`, `POST /v1/runs/{id}/board`, `GET`/`DELETE /v1/runs/{id}`, `GET /explain`, `GET /counterfactuals` in `verify-api` and `verify-http` |
+| Regulatory references are public | proven | `GET /v1/refs/{anchor}` resolves official-source metadata for the 28 instruments |
+| Wrong verbs on owned resource shapes | proven | 405 with a JSON error rather than an indistinguishable 404 |
 
 ## 02 / 07 — exact arithmetic golden
 
@@ -85,21 +117,21 @@ Statuses: **proven** (an assertion fails if it regresses) · **partial** ·
 
 | Requirement | Status | Note |
 | --- | --- | --- |
-| Header shows role / industry / appetite / persona / stage / progress | partial | Header exists; no accessible progress indicator |
-| Three equal-weight cards without pre-revealing point totals | proven | Client never receives rule ids or deltas |
+| Header shows role / industry / appetite / persona / stage / progress | proven | Header exists; the progress list is labelled and exposes the current step with `aria-current="step"` |
+| Three equal-weight cards without pre-revealing point totals | proven | The catalogue and rubric carry no rule ids or deltas before submission; after a choice or board submission the server may return the recorded rule ids and metric delta for auditability, but not as pre-decision answer key |
 | `PENDING_CLASSIFICATION` banner | proven | Status badges |
-| Screen-reader announcements on state change | partial | `role="status"` / `role="alert"` on the lead and notices; no `aria-live` region for stage transitions |
-| Keyboard shortcuts for choices | gap | Cards are focusable buttons, but A/B/C shortcuts are not bound |
-| WCAG 2.2 AA contrast and touch targets | measured | `bin/verify-contrast.php` computes every token pair used by the interface (all ≥ 4.5:1 for text, ≥ 3:1 for UI) and the declared target height of every control; a browser pass at zoom and 320 px is still required |
+| Screen-reader announcements on state change | measured | Stage transitions render in a visually hidden `role="status"` / `aria-live="polite"` region; source semantics are regression-tested. A vendor screen-reader pass is still required |
+| Keyboard shortcuts for choices | proven | A/B/C select the matching visible option without overriding editable controls; `browser-smoke.mjs` presses the key in Chrome and confirms the pressed state |
+| WCAG 2.2 AA contrast and touch targets | measured | `bin/verify-contrast.php` computes every token pair used by the interface (all ≥ 4.5:1 for text, ≥ 3:1 for UI) and the declared target height of every control; `web/scripts/browser-smoke.mjs` completes a run in headless Chrome and proves no horizontal overflow at 320 px. Zoom and vendor screen-reader passes remain manual |
 | Static metadata for crawlers and LLMs | proven | `web/index.html` carries title, description, author meta and link, canonical, Open Graph and a schema.org `WebApplication` graph in the served bytes; `robots.txt`, `sitemap.xml` and `llms.txt` sit at the origin root. `bin/verify-meta.php` (static) and `bin/verify-deploy.php` (live HTTP) both assert it |
 | Deploy proven at the origin, not in the archive | proven | `bin/build-deploy.php` reads its own archives back and fails if any key file is absent, then names a copy after the release; `bin/verify-deploy.php --base=<origin>` requires `/` to be 200 (not the directory-index 403), each discovery file to be `text/plain`/`xml` rather than the SPA fallback, and the served shell to be byte-for-byte the local build — the asset hash alone cannot distinguish releases that change only PHP and HTML |
-| Application logo present and consistent | proven | Knight mark and lockup authored as SVG in `web/public/`; header renders the mark at a fixed 42 px with `alt=""` beside real text, the hero renders the lockup with `alt="BoardSim"`, the favicon is the same drawing. `bin/verify-meta.php` parses all three, checks the references, the declared sizes and the JSON-LD `logo`/`image` URLs |
+| Application imagery present and consistent | proven | Knight mark and retired lockup authored as SVG in `web/public/`; header renders the mark at a fixed 42 px with `alt=""` beside real text, the homepage hero renders responsive `boardsim-hero-600/1200.webp` derivatives with declared dimensions, and the favicon matches the mark. `bin/verify-meta.php` parses the SVGs, checks the responsive hero references, declared sizes and JSON-LD `logo`/`image` URLs |
 | Public-repository guard | proven | `bin/verify-hygiene.php` fails if a never-publish path is tracked or a clone-critical file is not |
 | Five-minute board-room timer (not scoring) | proven | `preparation.scoring: false`, no auto-start, no hard stop; advisory client-side only |
 | Three challenge cards from chair / CFO / CEO | proven | `board_challenges.yaml`; 3 cards, one per role, never a board field |
 | Free text never graded | proven | Board pack accepts structured selections only |
 | Landing offers demo **and** scenario routes | proven | `#/demo` challenge + "Start a scenario"; demo cannot produce a total because the scorer is never constructed |
-| Results: expand every `DR-xxx` with deltas and source status | partial | Trace is tabulated with deltas; no per-rule drawer and no link to the catalogue |
+| Results: expand every `DR-xxx` with deltas and source status | proven | Trace is tabulated with deltas; every rule/dimension identifier opens an accessible popover with provenance and an `Open in the glossary` route into the catalogue |
 | Profiles, share links, expiry, revocation | proven | Structured selection diagnostics prune missing active IDs; history and active selection are separate; browser/API both cap selection at 20; one active share is revoked before replacement or browser forgetting |
 | Dates/currency locale-correct, integers stored | partial | UTC ISO timestamps stored; no locale formatting layer |
 
@@ -109,7 +141,7 @@ Statuses: **proven** (an assertion fails if it regresses) · **partial** ·
 | --- | --- | --- |
 | Five accountable roles with sign-off per `REG-xxx` | partial | `docs/governance-protocol.md` + derived `reports/governance-signoff.md`; **0 of 28 signed** — the register exists so the absence is visible |
 | Immutable versioned release artefacts exist | proven | Offline loaders and bundle hashes preserve named releases |
-| A retained run is executed against its pinned release | proven | Policy/content are loaded by retained version and hash; regulatory/difficulty exact hashes are asserted; difficulty views are run pins; missing artifacts fail closed |
+| A retained run is executed against its pinned release | proven | Policy/content/difficulty are loaded by retained version and hash; retained regulatory archives are scanned for the exact pinned bundle hash; missing artifacts fail closed |
 | Replay report published | partial | `reports/enumeration-*.json` + `docs/difficulty-baselines.md`; no rendered page |
 
 ## 07 — launch blockers

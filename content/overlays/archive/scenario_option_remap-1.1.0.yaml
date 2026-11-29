@@ -1,0 +1,56 @@
+# BoardSim — content version 1.1.0: option-to-rule corrections
+#
+# The specification README lists "scenario option-to-rule mappings" as the
+# sanctioned way to customise scoring. Because the scenario files are SHA-256
+# pinned, corrections cannot be made in place; this overlay supplies them as a
+# new content version and the pinned files are never touched.
+#
+# What this overlay is NOT
+# ------------------------
+# It does not attempt to make every option score equally. The dominance audit
+# (docs/dominance-register.md) shows that in 32 of 42 stages the first option
+# outscores the others, but in the large majority of those the alternatives are
+# authored as plainly poor choices, for example "Publish 100% readiness using
+# self-attestations only" or "Conceal open issues until inspection". Flattening
+# those would remove the teaching signal the scenarios exist to deliver.
+#
+# What it corrects
+# ----------------
+# Only mappings where the authored rule contradicts what the option actually
+# does. Each remap must restate the pinned mapping in `from_rules`, so if the
+# pinned scenario ever changes the overlay fails closed instead of silently
+# overriding a different binding.
+
+schema_version: "1.0.0"
+overlay_id: "scenario_option_remap"
+content_version: "1.1.0"
+supersedes: "1.0.0"
+
+provenance:
+  source_kind: SIMULATION_ASSUMPTION
+  counsel_reviewed: false
+  psychometrically_calibrated: false
+
+option_remaps:
+  BS-005:
+    S2:
+      B:
+        from_rules: [DR-008, DR-007, DR-018]
+        to_rules: [DR-008, DR-007, DR-023]
+        reason: The option is "Accept restrictions for a price discount and
+          document residual exposure". DR-018 (Neglect known operational
+          dependencies) contradicts a choice that explicitly documents its own
+          exposure. DR-023 (Adapt controls to operational context) describes what
+          accepting a contractual constraint actually is.
+
+  BS-012:
+    S1:
+      C:
+        from_rules: [DR-012, DR-018]
+        to_rules: [DR-025, DR-018]
+        reason: The option is "Purchase generic assurance without applicability
+          review". DR-012 (Commission independent specialist assistance) rewards
+          a behaviour this option does not exhibit. Buying generic assurance is
+          outsourcing a capability without scoping it, which is DR-025. This
+          correction makes the stage score lower for C, not higher, and is made
+          for accuracy rather than for balance.

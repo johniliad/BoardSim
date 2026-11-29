@@ -27,6 +27,8 @@ jobs:
         run: php bin/verify-hygiene.php
       - name: Pinned manifest (30 files)
         run: php bin/verify-manifest.php
+      - name: Migration sources are internally consistent
+        run: php bin/verify-migrations.php
       - name: Scenario YAML parses
         run: php tools/smoke-yaml.php
       - name: Scoring policy loads
@@ -48,7 +50,7 @@ jobs:
         run: php bin/verify-regulatory.php
       - name: Scoring goldens and determinism
         run: php bin/verify-scoring.php
-      - name: API contract (205+ assertions)
+      - name: API contract (250+ assertions)
         run: php bin/verify-api.php
       - name: HTTP router contract
         run: php bin/verify-http.php
@@ -68,7 +70,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install
@@ -77,7 +79,53 @@ jobs:
       - name: Type-check and build
         working-directory: web
         run: npm run build
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: json
+          coverage: none
+      - name: Browser smoke through the real document root
+        env:
+          BROWSER_SMOKE_REQUIRED: '1'
+        run: |
+          BOARDSIM_DEV=1 php -S 127.0.0.1:8100 -t public web/dev-router.php &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8100/v1/health >/dev/null && break; sleep 1; done
+          node web/scripts/browser-smoke.mjs --base=http://127.0.0.1:8100
       - name: The build carries the static identity
         run: php bin/verify-meta.php --require-build
       - name: The build is the artefact deploy expects
         run: test -f public/app/index.html
+
+  mysql:
+    name: MySQL adapter integration
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: boardsim_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      BOARDSIM_DSN: mysql:host=127.0.0.1;port=3306;dbname=boardsim_test;charset=utf8mb4
+      BOARDSIM_USER: root
+      BOARDSIM_PASS: root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, json
+          coverage: none
+      - name: Apply migrations from an empty schema
+        run: php bin/migrate.php
+      - name: Reconciliation is idempotent
+        run: php bin/migrate.php --check
+      - name: Exercise the real MySQL adapters
+        run: php bin/verify-mysql.php --require

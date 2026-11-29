@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/sri.mjs",
     "sri": "node scripts/sri.mjs",
+    "verify:browser": "node scripts/browser-smoke.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

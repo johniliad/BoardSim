@@ -23,17 +23,18 @@ export default function About() {
         <p>
           You pick one of fourteen scenarios — ransomware, a privileged-account compromise, a
           supplier failure, an AI incident and others — and choose a difficulty and a risk appetite.
-          A run then unfolds in three timed stages. At each stage you see the situation as it is
-          known <em>at that moment</em>, the positions of the people around the table, and three
+          A run then unfolds in three stages; there is no coercive decision timer. At each stage
+          you see the situation as it is known <em>at that moment</em>, the positions of the people
+          around the table, and three
           courses of action. Every option is a board-level authorisation with a named trade-off:
           isolate now and accept the disruption, keep revenue running and accept the exposure,
           escalate to specialists and lose time.
         </p>
         <p>
-          After the third decision you must defend the outcome in a board pack of seven structured
-          fields — situation, business impact, uncertainty, recommendation, investment, residual
-          risk and the resolution you request. The chair asks a question, three stakeholders
-          challenge you, and the pack you submit is scored.
+          After the third decision you must defend the outcome in a structured board pack: seven
+          fields in the leadership view (situation, business impact, uncertainty, recommendation,
+          investment, residual risk and the resolution you request) or four in the executive view.
+          The board challenge cards are preparation only, and the pack you submit is scored.
         </p>
 
         <h2>How the score is produced</h2>
@@ -57,12 +58,12 @@ export default function About() {
         <h2>Understanding the result</h2>
         <p>
           The result screen separates three things that are usually blurred together: the{' '}
-          <strong>operational consequences</strong> of your choices (shown as a running ledger
-          during the run), the <strong>regulatory applicability</strong> of the situation, and the{' '}
+          <strong>operational consequences</strong> recorded with your choices, the{' '}
+          <strong>regulatory applicability</strong> of the situation, and the{' '}
           <strong>score</strong>. "What would change it?" lets you substitute an alternative
-          decision and see the exact numerical effect of the choice you did not make. Every
-          identifier used anywhere in the interface — dimension codes, decision rules, legal
-          instruments — is explained in the{' '}
+          decision and see the exact numerical effect of the choice you did not make. The scoring,
+          regulatory and run-setting identifiers used in the interface — dimension codes, decision
+          rules, legal instruments and related settings — are explained in the{' '}
           <a href="#/glossary">glossary</a>, which is generated from the same documents that score
           the run.
         </p>
@@ -74,11 +75,16 @@ export default function About() {
           from authored facts inside the scenario — never from the option you selected — and
           unresolved scope is shown as <em>pending</em> rather than assumed either way. This panel
           is a teaching aid about how reporting duties arise; it is{' '}
-          <strong>not a legal opinion</strong>, and every non-guidance instrument is marked as
-          requiring human review before production use.
+          <strong>not a legal opinion</strong>. No instrument has counsel sign-off in the current
+          bundle, and instruments behind a national or post-2026 counsel gate are explicitly
+          returned as requiring human review.
         </p>
 
         <h2>Your data, and your rights</h2>
+        <p>
+          The operational facts are collected on the{' '}
+          <a href="#/privacy">privacy and retention notice</a>, which is linked before a run starts.
+        </p>
         <ul>
           <li>
             There is <strong>no account and no login</strong>. Possessing a run identifier is the
@@ -86,8 +92,9 @@ export default function About() {
             its explanation and counterfactuals, or delete it.
           </li>
           <li>
-            Completed runs are kept for <strong>seven days from finalisation</strong>; abandoned
-            runs use their creation time. They are then physically deleted by a scheduled job.
+            Completed runs reach their retention deadline <strong>seven days after finalisation</strong>;
+            abandoned runs use their creation time. Overdue runs are physically deleted by the next
+            successful scheduled purge.
           </li>
           <li>
             You can <strong>erase a run yourself</strong> at any time from the result page.
@@ -98,9 +105,9 @@ export default function About() {
           <li>
             Share links expose a read-only view for up to seven days, but expire sooner when the
             oldest selected run reaches its deletion deadline. Sharing never extends retention.
-            The token is stored only as a hash. This browser manages one active link: creating a
-            replacement revokes the old one, and “Forget everything” revokes the active link before
-            clearing local data.
+            The server stores the token only as a hash; this browser keeps one active token locally
+            so it can revoke or replace the link. Creating a replacement revokes the old one, and
+            “Forget everything” revokes the active link before clearing local data.
           </li>
         </ul>
 
@@ -117,9 +124,9 @@ export default function About() {
         <h2>Under the hood</h2>
         <p>
           The engine is PHP with MySQL; the interface is a small React application served from the
-          same origin, so there is no cross-site traffic and no third-party script. The scoring
-          specification is pinned and immutable, the content overlays are versioned, and the
-          releases are reproducible from source. The product is open source under the Apache-2.0
+          same origin, so the application itself makes no third-party network calls and loads no
+          third-party script. The scoring specification is pinned and immutable, the content overlays
+          are versioned, and release contents are hashed and verified. The product is open source under the Apache-2.0
           licence, and the data behind the interface is also available as a public, read-only
           JSON API.
         </p>

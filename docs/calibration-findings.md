@@ -10,7 +10,8 @@ about the implementation, and none of them is a defect in the engine.
 
 `08_CONTENT_GOVERNANCE.md` §4 requires this check and requires any correction to
 be published as a **new versioned policy** with expert review, never as a silent
-edit. Nothing here has been changed.
+edit. The pinned 1.0.0 artefacts were not changed; the correction was published
+separately in the versioned calibration overlay described below.
 
 ---
 
@@ -52,12 +53,13 @@ A, measured as the A/B gap of ~21 points per decision.
 
 Treated as a calibration gap, not as intended pedagogy. A rebalancing overlay
 now trims the clustered bonuses, softens the heaviest penalties, widens the
-appetite modifiers and re-anchors the score ladder. Measured effect: the
-always-A versus never-A spread falls from **15.24 to 9.92** (−35%), the largest
-dominance gap from 7.28 to 4.69, and all five score labels become reachable.
+appetite modifiers and re-anchors the score ladder. Re-measured at current
+ruleset/content 1.3.2, the always-A versus never-A spread falls from **15.24 to
+9.78** (about −36%), the largest dominance gap from 7.28 to 4.69, and all five
+score labels are reachable.
 
-**Residual limitation:** dominant stages stay at 32 of 42, because A is authored
-as the proportionate answer and no delta change can move that. Fixing it properly
+**Residual limitation:** the current re-check still reports 28 of 42 stages as dominant,
+because A is often authored as the proportionate answer and no delta change can move that. Fixing it properly
 requires re-authoring option-to-rule mappings as a content version — the route
 the specification README sanctions explicitly. See
 [`rescore-report-1.0.0-to-1.1.0.md`](rescore-report-1.0.0-to-1.1.0.md).
@@ -82,9 +84,11 @@ points**. That is the ceiling of this lever: `02_SCORING_MODEL.md` confines
 appetite to RJ only, four rules, and "small" values. Appetite therefore cannot
 become a meaningful scoring input without a change to the scoring model itself.
 
-Recommendation: describe appetite in the interface as a **framing device** that
-changes how the board dialogue is presented, not as a scoring lever. That is
-honest and needs no further policy change.
+Recommendation: continue to describe appetite exactly as implemented — a small,
+published scoring modifier limited to risk judgment. It is not a framing-only
+device, and the interface correctly says that it modifies the four published
+rules. A materially stronger appetite effect would require a governed scoring-model
+change, not presentation wording.
 
 ## What is *not* a finding
 
@@ -96,10 +100,10 @@ honest and needs no further policy change.
 - **Reproducibility holds.** The distribution is identical across repeated
   invocations, and the bundle hashes are unaffected by these observations.
 
-## Recommended decision order
+## Current decision status
 
-1. Decide whether C-1 is intentional or a gap. This determines whether a
-   ruleset 1.1.0 is needed at all.
-2. If 1.1.0 is needed, do it **before** the API persists runs, so no stored run
-   has to be re-scored later.
-3. Fix the appetite narrative (or the modifiers) in the same version bump.
+Ruleset 1.1.0 was created and is carried forward in current ruleset 1.3.2; the
+historical decision order is therefore closed. Remaining dominance is a content-
+governance question documented in `docs/dominance-register.md`, not something to
+solve by another mechanical delta adjustment. Appetite remains a deliberately
+small scoring input whose exact modifiers are public in the methodology.

@@ -21,8 +21,8 @@ workstation                                   cPanel
 
 | Directory | Absolute path (example) | Contents |
 | --- | --- | --- |
-| Document root | `/home/USER/public_html/boardsim.example.net` | `.htaccess`, `app/`, `api/index.php`, `api/backend.php`, `robots.txt`, `sitemap.xml`, `llms.txt` |
-| Backend | `/home/USER/boardsim-app` | `src/`, `content/`, `engine/`, `requirements/`, `scenarios/`, `bin/`, `migrations/`, `public/api/index.php`, `config.local.php`, `release.json` |
+| Document root | `/home/USER/public_html/boardsim.example.net` | `.htaccess`, `app/`, `api/index.php`, `api/backend.php`, `errors/`, `robots.txt`, `sitemap.xml`, `llms.txt`, `licences.txt` |
+| Backend | `/home/USER/boardsim-app` | `src/`, `content/`, `engine/`, `requirements/`, `scenarios/`, `bin/`, `migrations/`, `public/api/index.php`, `config.local.php` (local, not in the zip), `cloudflare-origin.secret` (local, not in the zip), `release.json` |
 
 The backend is a **sibling of `public_html`**, so Apache can never serve it. It is
 not an option to put it inside the document root "for convenience": it contains
@@ -87,11 +87,14 @@ content bundle fails verification.
    `install.sql`, `cron.txt`, `verify.txt`, `README.txt`.
 2. **Database**: cPanel → MySQL Databases → create the database and user, attach
    with privileges. (cPanel prefixes both with the account username.)
-3. **Backend**: upload `backend.zip` and extract it into `/home/USER/` so the
-   folder becomes `/home/USER/boardsim-app`.
-4. **Credentials**: copy `config.local.php.example` to `config.local.php` and fill
-   in the password. This is the only file you type on the host, and it is outside
-   the document root.
+3. **Backend**: open `/home/USER/boardsim-app` itself (create it first if it is
+   absent), upload `backend.zip` there and extract it there. The zip deliberately
+   has no wrapping folder; extracting it into `/home/USER/` would spill backend
+   files into the account home. Do not delete the folder first on an upgrade:
+   `config.local.php` is not inside the zip and must survive in place.
+4. **Credentials**: on the first install, copy `config.local.php.example` to
+   `config.local.php` and fill in the password. On an upgrade, keep the existing
+   file untouched. It is outside the document root.
 5. **Document root**: upload `docroot-<version>.zip` (the build also leaves an
    unversioned `docroot.zip`; prefer the named one) and extract it into the
    subdomain's document root. It must end up holding `.htaccess`, `app/`, `api/`,
@@ -129,7 +132,7 @@ php bin/verify-deploy.php --base=http://127.0.0.1:8200 --require-ready
 ```
 
 Set `BOARDSIM_DEV=1` for the server process if the workstation has no MySQL; the
-check accepts `mode=dev` on a loopback origin. This runs 27 assertions against the
+check accepts `mode=dev` on a loopback origin. It runs the artefact assertions against the
 built trees — routing, the SPA shell byte-for-byte, CSP, dotfile denial, and the
 three discovery files served as text/XML rather than as the SPA fallback — so a
 packaging mistake is caught before it becomes a cPanel upload.
@@ -146,14 +149,20 @@ when the database is missing, which is the point.
 
 ```json
 { "status": "ok | degraded",
+  "ruleset_version": "1.3.2",
+  "content_version": "1.3.2",
+  "difficulty_views_version": "1.0.0",
   "deployment": {
-    "release": { "version": "1.2.0", "sha256": "…", "commit": "…" },
+    "release": { "version": "<release>", "sha256": "<tree-hash>", "built_at": "…", "commit": "…" },
     "database": { "reachable": true, "schema": "ok|partial|missing|unknown", "applied": ["001_init.sql"] },
-    "bundles": { "seeded": 3, "expected": 3, "missing": [] } } }
+    "bundles": { "seeded": 3, "expected": 3, "missing": [] },
+    "scheduler": { "status": "ok|pending|attention", "jobs": { "migrate": {}, "purge": {}, "verify": {} } } } }
 ```
 
-`deployment.database.hint` names the fix: run the migrate cron, or paste
-`install.sql`. Other routes answer `503 DB_UNAVAILABLE` with a short reason code
+`deployment.database.hint` names the fix: run the migrate cron. On a completely
+fresh schema, `install.sql` is the manual alternative; on an existing production
+schema it is not an upgrade mechanism. Other routes answer `503 DB_UNAVAILABLE`
+with a short reason code
 (`missing_config`, `unknown_database`, `access_denied`, `unreachable`) instead of a
 blank 500.
 
@@ -162,9 +171,10 @@ blank 500.
 `bin/migrate.php` is idempotent and safe at any frequency:
 
 - applies any `migrations/*.sql` not present in `schema_migrations` — including
-  `004_rate_limits.sql` for the limiter and `005_release_integrity.sql` for pinned
+  `004_rate_limits.sql` for the limiter, `005_release_integrity.sql` for pinned
   difficulty views, payload-bound idempotency, historical decision snapshots and
-  complete run-integrity hashes;
+  complete run-integrity hashes, and `006_relational_integrity.sql` for the
+  relational foreign keys;
 - records each migration, so an older copy of a file cannot hide;
 - seeds the three pinned `content_bundles` rows (required before the first run:
   `runs.policy_sha256` is a foreign key to them);
@@ -202,19 +212,39 @@ most 10 fields; scalar identifiers are validated against their schema widths and
 formats before database access. These are application controls and remain active
 even if the Cloudflare free-plan rules are changed or bypassed in local testing.
 
-Run it every ten minutes on install day, then `0 2 * * *`. `--check` reports
-without writing. It exits non-zero, with the reason, if the database user lacks
-DDL privileges — in that case apply `install.sql` in phpMyAdmin instead.
+The migrate job can run every ten minutes on install or upgrade day, then return
+to `0 2 * * *`. `--check` reports without writing. It exits non-zero, with the
+reason, if the database user lacks DDL privileges — in that case apply
+`install.sql` in phpMyAdmin for a fresh schema, or ask the host how DDL should be
+applied to the existing one. Do not paste a fresh `install.sql` over an existing
+production schema as an upgrade mechanism.
 
 ## 6. Re-deploying and rolling back
 
-Re-deploy is steps 3, 5 and 8: extract the new zips over the old trees. The
-pointer is regenerated identically, `config.local.php` is untouched, and the
-database is only ever added to. Keep the previous version's zips on the host;
-rolling back is re-extracting them.
+Re-deploy is steps 3, 5 and 8: extract the new backend zip **inside the existing
+backend directory** and the new docroot zip inside the document root. Extraction
+overwrites files that are in the zip; it does not delete extra files. Neither zip
+contains `config.local.php`, so the existing credentials survive as long as the
+directory itself is not deleted first.
+
+Do **not** paste the new `install.sql` into an existing production database. Let
+the temporary every-ten-minutes migrate cron apply the missing migrations, then
+confirm `/v1/health`. `deployment.scheduler` may be `pending` during the first
+cron window and must become `ok`; `attention` means a migrate, purge or verify
+heartbeat is failed or stale.
+
+Keep the previous version's zips on the host. File rollback is re-extracting them,
+but a rollback is only safe when the newer database migrations are backward
+compatible with the older code. The migrations so far are additive; treat any
+future non-additive migration as requiring a release decision, not a silent
+re-extract.
 
 Upload `app/` before `index.html` if you want to avoid a few seconds where the old
 shell references an asset that no longer exists.
+
+Before considering the release complete, confirm in cPanel/JetBackup or the host
+control panel that backup rotation really is approximately seven days. The public
+privacy notice's fourteen-day operational target depends on timely purge and that rotational fact.
 
 ## 7. What only the host can verify
 

@@ -35,16 +35,20 @@ nothing here re-licenses third-party legal text.
 2. Components in the JavaScript delivered to your browser
 ---------------------------------------------------------
 
-The single application bundle contains the React runtime. All of these are MIT
-licensed, and their copyright notices are preserved inside the bundle:
+The single application bundle contains the React runtime. These components are
+present in the bundle, MIT licensed, and their copyright notices are preserved
+inside it:
 
   react            18.3.1   MIT   (c) Meta Platforms, Inc. and affiliates
   react-dom        18.3.1   MIT   (c) Meta Platforms, Inc. and affiliates
   scheduler        0.23.2   MIT   (c) Meta Platforms, Inc. and affiliates
-  loose-envify      1.4.0   MIT   (c) Andres Suarez
-  js-tokens         4.0.0   MIT   (c) Simon Lydell
 
-The MIT terms that apply to all five:
+The lockfile also resolves loose-envify 1.4.0 (MIT, (c) Andres Suarez) and
+js-tokens 4.0.0 (MIT, (c) Simon Lydell) as React package dependencies. They are
+tree-shaken out of the current production bundle and are therefore not claimed
+as distributed browser code here.
+
+The MIT terms that apply to the distributed React runtime:
 
   MIT License
 

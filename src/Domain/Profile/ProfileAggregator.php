@@ -21,7 +21,7 @@ use BoardSim\Domain\Scoring\Dimension;
  *
  * The F-5 decision adds a second dimension of separation: executive and
  * leadership are never merged either, because executive collects four board
- * fields instead of seven and therefore has a lower ceiling.
+ * fields instead of seven and therefore has a different measured distribution.
  */
 final class ProfileAggregator
 {
@@ -124,7 +124,7 @@ final class ProfileAggregator
     /**
      * How long the profile has left before its oldest run is purged.
      *
-     * With a 7-day ceiling, "3 of 5 scenarios" is a deadline, not just a count: a
+     * With a 7-day retention deadline, "3 of 5 scenarios" is a deadline, not just a count: a
      * participant who spreads runs across three weeks loses the earliest ones
      * before the profile can be completed. Saying so here is the difference between
      * a retention policy and a retention surprise.
@@ -157,8 +157,9 @@ final class ProfileAggregator
             'run_retention_days' => $this->retentionDays,
             'oldest_run_finalized_at' => $oldest,
             'oldest_expires_in_days' => $expiresIn,
-            'note' => 'Every run in a profile is deleted ' . $this->retentionDays
-                . ' days after it was finalised. Complete the 3 to 5 scenarios inside that window.',
+            'note' => 'Every run in a profile reaches its deletion deadline ' . $this->retentionDays
+                . ' days after it was finalised and is physically removed by the next successful purge. '
+                . 'Complete the 3 to 5 scenarios inside that window.',
         ];
     }
 

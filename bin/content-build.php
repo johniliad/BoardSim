@@ -50,6 +50,11 @@ printf("Guard bindings      : %d\n", array_sum(array_map(
 printf("Bundle SHA-256      : %s\n", $hash);
 
 if ($checkOnly) {
+    foreach (OverlayLoader::availableVersions($root) as $retainedVersion) {
+        (new OverlayLoader($root, $retainedVersion))->load();
+        printf("Retained overlay    : %s validates\n", $retainedVersion);
+    }
+
     echo "CHECK ONLY: bundle validated, nothing written\n";
     exit(0);
 }

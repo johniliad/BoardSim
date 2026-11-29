@@ -119,8 +119,9 @@ score        = floor((numerator + 50) / 100)`}
           </li>
         </ul>
         <p>
-          Difficulty does not change the options or the rules; it changes how many board fields are
-          collected, and therefore the attainable range:
+          Difficulty does not change the options or the rules; it changes how many board fields can
+          contribute. Final integer rounding absorbs part of that difference, so profiles are compared
+          only within the same difficulty:
           {difficulty.map((entry) => ` ${entry.label} (${entry.board_fields ?? 0} fields)`).join(' · ')}
           .
         </p>
@@ -139,10 +140,11 @@ score        = floor((numerator + 50) / 100)`}
         <h2>What is pinned, and why</h2>
         <p>
           A run stores the SHA-256 hashes of everything that could change its result — the scoring
-          policy, the regulatory bundle and the scenario content — so a score can be reproduced years
-          later even after the policy is revised. Replaying the recorded decisions recomputes the
-          same numbers, and a verification chain over the event log detects any modification of the
-          record itself.
+          policy, regulatory bundle, scenario content and difficulty projection — so a retained run
+          can be reproduced exactly even after the policy is revised. Replaying the recorded decisions
+          recomputes the same numbers. The verification chain detects evidence that was edited
+          without coherently rewriting the chain; it is a consistency proof, not a digital signature
+          against a privileged attacker who can rewrite both records and hashes.
         </p>
         {health !== null && (
           <div className="bs-table-wrap">
@@ -167,6 +169,12 @@ score        = floor((numerator + 50) / 100)`}
                   </td>
                 </tr>
                 <tr>
+                  <th scope="row">Difficulty projection</th>
+                  <td className="bs-mono">
+                    {health.difficulty_views_version} · {health.difficulty_views_sha256}
+                  </td>
+                </tr>
+                <tr>
                   <th scope="row">Integrity controls</th>
                   <td>{health.integrity_controls.join(', ')}</td>
                 </tr>
@@ -187,11 +195,12 @@ score        = floor((numerator + 50) / 100)`}
 
         <h2>What the number is not</h2>
         <p>
-          The weights and deltas are authored judgement, not empirical calibration. The score
-          measures how a decision compares with the published BoardSim policy; it is not a measure of
-          professional competence, and it has not been validated as a psychometric, hiring or
-          compliance instrument. Every rule carries a NIST CSF 2.0 function so the trace can be read
-          as an operating-model view as well as a score.
+          The weights and original deltas are authored judgement. The current ruleset also includes
+          a documented, enumeration-informed rebalance of those deltas; that is corpus balancing, not
+          validation of people. The score measures how a decision compares with the published
+          BoardSim policy; it is not a measure of professional competence, and it has not been
+          validated as a psychometric, hiring or compliance instrument. Every rule carries a NIST CSF
+          2.0 function so the trace can be read as an operating-model view as well as a score.
         </p>
       </div>
     </section>

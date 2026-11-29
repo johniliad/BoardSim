@@ -1,7 +1,8 @@
 # Profiles, retention and erasure
 
-Decision status: **physical deletion after seven days** and **share expiry capped
-at the oldest included run's deletion deadline**. Sharing never extends retention.
+Decision status: **retention deadline after seven days, physical deletion by the next
+successful purge** and **share expiry capped at the oldest included run's deletion
+deadline**. Sharing never extends retention.
 
 ## 1. What "no data kept unless selected" has to mean
 
@@ -14,8 +15,8 @@ The honest version is a **retention choice made at the end of the run**:
 
 | Choice | What is stored | How long | Legal basis |
 | --- | --- | --- | --- |
-| Default, not selected | the run and its events, so the results page can be shown | **purged 7 days after finalisation** | necessary to deliver the requested result |
-| "Add to my profile" | the browser remembers the run id; the server-side run is unchanged | **7 days after finalisation** | consent |
+| Default, not selected | the run and its events, so the results page can be shown | **deadline 7 days after finalisation; removed by next successful purge** | necessary to deliver the requested result |
+| "Add to my profile" | the browser remembers the run id; the server-side run is unchanged | **server run deadline 7 days after finalisation; browser-held id/history remains until removed locally** | consent |
 | "Share with a link" | a pseudonymous token pointing at the selected runs | **up to 7 days, capped at the oldest run's deletion deadline** | consent |
 | Demo (`#/demo`) | nothing at all — no store is ever touched | n/a | n/a |
 
@@ -116,10 +117,14 @@ Two follow-ups this creates:
 1. **Grants.** Least privilege now needs `DELETE` on `runs`, `run_events` and
    `run_board`, not just `INSERT`/`SELECT`. Verify that on the host alongside the
    MySQL seam.
-2. **Backups.** We do not exclude run tables from backups, and rotation is 7 days. The consent text
-   therefore states the real ceiling: 7 days live plus up to 7 days in backup, so a copy can exist
-   for 14 days. "Not recoverable" is true of every interface we offer and false of the backup until
-   it rotates — the text now says exactly that instead of overclaiming.
+2. **Backups.** We do not exclude run tables from backups. The public notice assumes a 7-day
+   backup rotation, which is a deployment fact that must be confirmed in cPanel/JetBackup before
+   publication. If that rotation is real *and the daily purge is timely*, the intended ceiling is
+   approximately 7 days live plus up to 7 days in backup, so a copy can exist for about 14 days.
+   Because the purge is periodic and backups are host-controlled, the application cannot guarantee
+   that exact worst case itself. If weekly/monthly copies survive longer, the notice must be
+   revised rather than silently overclaiming. "Not recoverable" is true of every interface we offer
+   and false of the backup until it rotates.
 
 
 ## 3. Consent and privacy wording — version 1 (SUPERSEDED)
@@ -159,8 +164,9 @@ selected result reaches its deletion deadline, and you can revoke it before then
 **What is stored:** the scenario identifier, your three choices, the board fields you
 selected, the resulting dimension scores, the total, and the policy and content
 versions used. If you create a share link, the link token and its expiry. The rate
-limiter also keeps a SHA-256 digest derived from the client address for the current
-one-minute window; it does not store the plain address. No device fingerprint,
+limiter also keeps a SHA-256 digest derived from the client address and keyed to the
+current one-minute window; rows from finished windows are swept opportunistically, and the plain
+address is not stored. No device fingerprint,
 advertising identifier or free text is stored — the board room does not accept free
 text at all.
 
@@ -185,7 +191,7 @@ your browser to find your data — it is shown on your profile page for exactly 
 reason.
 
 
-## 4. Consent and privacy wording — version 3 (decisions A + 7-day ceiling)
+## 4. Consent and privacy wording — version 3 (decision A + 7-day deadline)
 
 > **DRAFT — NOT LEGAL ADVICE. Requires review by a qualified data-protection adviser
 > before publication.** Items in [square brackets] are yours to fill. Supersedes
@@ -204,21 +210,24 @@ choices compare with one published scoring policy — not your competence, and n
 suitability for any role. Nothing here is a psychological or employment assessment,
 and no automated decision is made about you.
 
-**If you do nothing, the scenario you just completed is deleted 7 days after you finish it.**
+**If you do nothing, the scenario you just completed reaches its deletion deadline 7 days after
+you finish it and is physically removed by the next successful purge.**
 
-Seven days is the ceiling for the live system: a run, and the link that shares it. Nothing stays
-available longer than that. **Backups are the exception:** we do not exclude these tables from
-backups, so a deleted run may survive inside a backup for up to **7 days** until that backup
-rotates. With a 7-day live ceiling and a 7-day rotation, the worst case is that a copy exists
-for **14 days** after you finish a scenario. It is never served, never used, and never restored.
+Seven days is the retention deadline for the live system: a run, and the link that shares it.
+Physical deletion is performed by a periodic purge, so removal occurs at the next successful purge
+after the deadline rather than exactly at it. **Backups are the exception:** we do not exclude these
+tables from backups, so a deleted run may survive inside a backup until that backup rotates. The
+often-quoted **14-day** figure is an operational target that assumes timely purge and approximately
+7-day backup rotation. Backup copies are never served through the application and are not selectively
+restored into it, but a full disaster-recovery restore can reintroduce records as they existed when
+the backup was taken.
 
 You can choose two separate things, and each is optional:
 
-☐ **Keep this in my profile.** Stores this scenario's result under a random profile
-identifier held in this browser, so three to five scenarios can be combined into a
-profile. No name, no email, no account.
+☐ **Keep this in my profile.** Stores this scenario's run identifier in this browser,
+so three to five scenarios can be combined into a profile. No name, no email, no account.
 
-**Each result is still deleted 7 days after you finish it**, even when it is in your
+**Each result still reaches its deletion deadline 7 days after you finish it**, even when it is in your
 profile. A profile needs three to five scenarios, so it has to be completed inside
 that week — the profile page shows how many days you have left on your oldest result.
 If a result expires, profile resolution reports it as missing and the browser removes
@@ -233,8 +242,10 @@ the oldest selected result. Sharing does not restart or extend retention.
 has a delete button. It removes the run, your three decisions and your board
 selections from our server. It is not hidden or flagged — it is gone. We cannot restore
 it from the live system, and we will not restore it on request. A copy may remain inside a
-backup for up to 7 days, until that backup rotates; it is not used for anything and is not
-recoverable through any interface we offer.
+backup until that backup rotates. The 7-day rotation and roughly 14-day total are operational
+targets to confirm with the host, not guarantees the application can enforce. Backup copies are not
+used in ordinary product operation and are not recoverable through any interface we offer; a full
+disaster-recovery restore can nevertheless reintroduce the backup-time state.
 
 Because the record is gone, a deleted result can no longer be opened or checked.
 That is not a fault: it is what deletion means. Deleting from the result page also
@@ -250,7 +261,8 @@ history and selection; if revocation fails, local state is retained so it can re
 
 **What is stored:** the scenario identifier, your three choices, the board fields you
 selected, the dimension scores, the total, and the policy and content versions used.
-If you create a share link, the link token hash and its expiry. The application rate
+If you create a share link, the server stores the token only as a hash, together with
+the selected run identifiers and its creation, expiry and revocation timestamps. The application rate
 limiter also keeps a SHA-256 digest derived from the client address for the current
 one-minute window; it does not store the plain address. No device fingerprint,
 advertising identifier or free text is stored — the board room does not accept free
@@ -273,22 +285,24 @@ time by deleting the result or the profile.
 [PRIVACY URL] or [CONTACT EMAIL]. Since deletion is built in, most requests are
 unnecessary — use the delete button and it happens now. You can complain to the
 Hellenic Data Protection Authority (dpa.gr). Because profiles are pseudonymous we may
-need the profile identifier from your browser to find your data, which is why it is
-shown on your profile page.
+need the run identifiers stored in your browser to find your data; the profile export and the
+browser-held history contain those identifiers for exactly that reason.
 
 ---
 
 ### What the adviser still needs to settle
 
 1. **Legal entity, address, contact and a privacy URL that resolves.**
-2. **Backup rotation is 7 days — confirm the mechanism matches the sentence.** The text now says
-   a copy survives "for up to 7 days, until that backup rotates", worst case 14 days total. That
-   is only true if rotation actually discards the oldest set on a 7-day cycle. If your provider
+2. **Backup rotation is 7 days — confirm the mechanism matches the sentence.** The text now treats
+   14 days as an operational target, not an application-enforced guarantee. That target is only
+   plausible if the purge is timely and rotation actually discards the oldest set on a 7-day cycle.
+   If your provider
    keeps weekly *and* monthly sets, the honest number is longer and the text has to say so.
 3. **Whether 7 days is right, or merely cautious.** A week is a demanding ceiling for
    a three-to-five-scenario profile; it is defensible on minimisation and awkward for
-   anyone using this in a workshop spread over a month. Either way it needs the purge
-   job scheduled and monitored — it now exists as `bin/purge.php` and must be in cron.
+   anyone using this in a workshop spread over a month. The generated deployment cron includes
+   `bin/purge.php`, and stamped deployments expose migrate/purge/verify heartbeats at
+   `/v1/health` under `deployment.scheduler`.
 4. **Whether consent is the right basis** for the profile, or whether it is necessary
    to provide the service the user asked for.
 5. **Record of processing** and the purge job's audit trail — documents, not code.
@@ -304,23 +318,6 @@ fix is the same layer the profile already needs — an owner token in the browse
 checked on `DELETE` — and it should be added when the profile ships, not before.
 
 **Automated decisions:** none are made about you. The score is arithmetic over a
-published policy. It decides nothing, is never shared with an employer, and carries
-no legal or similarly significant effect.
-
----
-
-### Points the adviser will want to settle
-
-1. **Legal entity, address and contact** — the placeholders above, plus a privacy URL
-   that actually resolves.
-2. **Whether the 24-hour default purge is necessary or merely cautious.** Holding a
-   run only long enough to render the results page is arguably better; it needs a
-   purge job that is scheduled and monitored, which is the real cost either way.
-3. **Whether consent is the right basis** for the profile, or whether it is
-   "necessary to provide the service" the user asked for. Consent is the easier
-   position to defend and the easier one to withdraw, which is why it is proposed.
-4. **The controller's record of processing** and the purge job's audit trail — both
-   are documents, not code, and neither exists yet.
-5. **Whether a storage banner is needed** for the profile identifier. It is strictly
-   functional (it holds only an opaque id), which usually falls outside consent
-   requirements, but that is the adviser's call, not mine.
+published policy. It decides nothing, is not transmitted to an employer by the
+application, and carries no legal or similarly significant effect. Any sharing is
+initiated by the participant, and the score is not validated for employment decisions.

@@ -252,6 +252,7 @@ $min = min($values);
 $max = max($values);
 $sum = array_sum($values);
 $mean = $sum / $count;
+$overallMean = $mean;
 
 printf("  runs      : %d\n", $count);
 printf("  min / max : %d / %d\n", $min, $max);
@@ -277,7 +278,7 @@ if ((string) $policy['ruleset_version'] === '1.0.0'
 ) {
     E::check('minimum score is 58', $min === 58, (string) $min);
     E::check('maximum score is 84', $max === 84, (string) $max);
-    E::check('mean rounds to 71.15', number_format($mean, 2, '.', '') === '71.15', number_format($mean, 2));
+    E::check('mean rounds to 71.15', number_format($overallMean, 2, '.', '') === '71.15', number_format($overallMean, 2));
 } else {
     printf(
         "  NOTE  ruleset %s is calibrated, so the 1.0.0 oracle (58/84/71.15) does not apply\n",
@@ -463,7 +464,7 @@ $artifact = [
     'min' => $min,
     'max' => $max,
     'sum' => $sum,
-    'mean_2dp' => number_format($mean, 2, '.', ''),
+    'mean_2dp' => number_format($overallMean, 2, '.', ''),
     'by_appetite' => $appetiteStats,
     'by_scenario' => $scenarioStats,
     'dominance' => $dominance,

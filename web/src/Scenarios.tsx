@@ -146,12 +146,17 @@ export default function Scenarios() {
               </select>
             </label>
           </div>
+          <p className="bs-kpi__meta bs-mt-4">
+            Risk appetite modifies only the four published rules shown in the methodology. Board
+            persona is display-only in this ruleset: it is recorded with the run and changes neither
+            the score nor the board prompts.
+          </p>
           <p className="bs-notice bs-mt-4">
             {(() => {
               const chosen = difficulties.find((option) => option.key === difficulty);
 
               if (chosen === undefined) {
-                return 'Difficulty sets how many board fields you must complete; it therefore changes the attainable score.';
+                return 'Difficulty sets how many board fields you must complete; compare profiles only within the same difficulty.';
               }
 
               const timing = chosen.time_estimate === '' ? '' : ` · ${chosen.time_estimate}`;
@@ -192,15 +197,26 @@ export default function Scenarios() {
           ))}
         </div>
 
-        <div className="bs-inline bs-mt-6">
-          <button
-            className="bs-button"
-            type="button"
-            onClick={start}
-            disabled={selected === null || busy}
-          >
-            {busy ? 'Creating run…' : selected === null ? 'Select a scenario' : `Start ${selected}`}
-          </button>
+        <div className="bs-card bs-mt-6">
+          <p className="bs-kpi__meta bs-mt-0">
+            Starting creates a server-side run record. Completed runs reach their deletion deadline
+            seven days after finalisation and are physically removed by the next successful purge;
+            backup copies can persist according to host rotation. You can download or permanently
+            delete a result from its result page.
+          </p>
+          <div className="bs-inline">
+            <button
+              className="bs-button"
+              type="button"
+              onClick={start}
+              disabled={selected === null || busy}
+            >
+              {busy ? 'Creating run…' : selected === null ? 'Select a scenario' : `Start ${selected}`}
+            </button>
+            <a className="bs-button bs-button--secondary" href="#/privacy">
+              Privacy and retention
+            </a>
+          </div>
         </div>
       </div>
     </section>

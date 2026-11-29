@@ -89,6 +89,7 @@ final class MysqlRunStore implements RunStore, StoreDiagnostics
             '003_share_tokens.sql',
             '004_rate_limits.sql',
             '005_release_integrity.sql',
+            '006_relational_integrity.sql',
         ];
         $requiredColumns = [
             'runs' => ['difficulty_views_version', 'difficulty_views_sha256', 'board_sha256'],
@@ -219,10 +220,10 @@ final class MysqlRunStore implements RunStore, StoreDiagnostics
             'score' => $run['score'],
             'dimensions' => CanonicalJson::encode((array) $run['dimensions']),
             'board_sha256' => $run['board_sha256'],
-            'created_at' => gmdate('Y-m-d H:i:s', strtotime((string) $run['created_at']) ?: time()),
+            'created_at' => MysqlTime::toMysql((string) $run['created_at']),
             'finalized_at' => $run['finalized_at'] === null
                 ? null
-                : gmdate('Y-m-d H:i:s', strtotime((string) $run['finalized_at']) ?: time()),
+                : MysqlTime::toMysql((string) $run['finalized_at']),
         ]);
     }
 
@@ -251,7 +252,7 @@ final class MysqlRunStore implements RunStore, StoreDiagnostics
             'board_sha256' => $run['board_sha256'] ?? null,
             'finalized_at' => $run['finalized_at'] === null
                 ? null
-                : gmdate('Y-m-d H:i:s', strtotime((string) $run['finalized_at']) ?: time()),
+                : MysqlTime::toMysql((string) $run['finalized_at']),
             'run_id' => $run['run_id'],
         ]);
     }
@@ -340,7 +341,7 @@ final class MysqlRunStore implements RunStore, StoreDiagnostics
         $statement = $this->pdo->prepare(
             'SELECT run_id FROM runs WHERE COALESCE(finalized_at, created_at) < :cutoff'
         );
-        $statement->execute(['cutoff' => $cutoffIso]);
+        $statement->execute(['cutoff' => MysqlTime::toMysql($cutoffIso)]);
 
         $purged = [];
 
@@ -459,8 +460,8 @@ final class MysqlRunStore implements RunStore, StoreDiagnostics
             'dimensions' => $this->decodeMap((string) $row['dimensions']),
             'board_sha256' => isset($row['board_sha256']) && $row['board_sha256'] !== null
                 ? (string) $row['board_sha256'] : null,
-            'created_at' => (string) $row['created_at'],
-            'finalized_at' => $row['finalized_at'] === null ? null : (string) $row['finalized_at'],
+            'created_at' => MysqlTime::toIso($row['created_at']),
+            'finalized_at' => MysqlTime::toIso($row['finalized_at']),
         ];
     }
 

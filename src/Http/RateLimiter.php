@@ -18,7 +18,8 @@ namespace BoardSim\Http;
  * rather than folklore.
  *
  * The client key is hashed before it reaches the store, so the rate-limit table
- * holds no addresses, only digests that expire within the window.
+ * holds no addresses, only digests keyed to short fixed windows; finished-window
+ * rows are swept opportunistically by the store.
  */
 final class RateLimiter
 {

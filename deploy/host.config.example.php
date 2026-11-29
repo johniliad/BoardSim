@@ -7,7 +7,7 @@ declare(strict_types=1);
  *
  * Copy this file to deploy/host.config.php (gitignored) and fill it in. Nothing
  * in this repository may contain a real host path; only this file and the
- * artefacts build-deploy writes into dist/ ever do.
+ * artefacts build-deploy writes into build/deploy output ever do.
  *
  * The builder refuses to run while a placeholder is still present, so a build
  * made from the template cannot be uploaded by accident.
@@ -58,6 +58,14 @@ return [
     //   php -r "echo bin2hex(random_bytes(32));"
     'cloudflare_origin_secret' => '',
 
+    // Optional but required to prove the origin lock from outside the host: the
+    // origin server's IP address. verify-deploy uses curl resolution so the URL,
+    // Host header and TLS name stay boardsim.example.net while TCP goes directly
+    // to this address, bypassing Cloudflare. Without it the lock check is skipped:
+    // sending an unauthenticated request to the public edge proves nothing because
+    // the Transform Rule adds the secret before forwarding.
+    'direct_origin_ip' => '',
+
     // The database and user already created in cPanel → MySQL Databases.
     // cPanel prefixes both with the account username.
     'db' => [
@@ -70,7 +78,7 @@ return [
     // interpreter than the web handler does.
     'php_binary' => '/usr/local/bin/php',
 
-    // Cron schedules written into dist/cron.txt.
+    // Cron schedules written into the generated cron.txt.
     'cron' => [
         'migrate' => '*/10 * * * *',   // install day; switch to '0 2 * * *' afterwards
         'purge' => '15 3 * * *',

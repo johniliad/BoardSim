@@ -101,10 +101,12 @@ secret has to stay out of the repository:
 `bin/verify-http.php` asserts the rule is present, is first, and still carries the
 build placeholder rather than a committed value.
 
-## What is not verified
+## What is verified where
 
-The Apache `.htaccess` directives are **not** exercised by any test here. PHP's
-built-in server ignores `.htaccess`, so only the API channel is checked directly;
-the static-asset channel is checked as text (presence and CSP parity). A real
-Apache instance is the only true verifier — the same untested seam as MySQL. Flag
-it when deploying.
+PHP's built-in server ignores `.htaccess`, so the local test suite checks the API
+channel directly and the static-asset channel as text (presence and CSP parity).
+The built artefact is then checked through `deploy/smoke-router.php`. Real Apache
+behaviour — routing, dotfile denial, discovery-file types, security headers and
+the origin lock — is verified after upload by `bin/verify-deploy.php` against the
+live origin. The remaining untested seam is therefore not Apache in general but
+the first upload of a *new* Apache configuration until that live check has run.

@@ -1,9 +1,9 @@
-# BoardSim overlay layer — authored, versioned, never part of the pinned bundle
+# BoardSim overlay layer — authored, versioned, outside the pinned Markdown set
 
 The 30 Markdown files under `requirements/`, `scenarios/` and `engine/` are
 SHA-256 pinned and immutable (`SHA256_MANIFEST.md`, `08_CONTENT_GOVERNANCE.md`).
-Everything in this directory is additive: the loader merges it with the pinned
-files at load time and never rewrites them.
+Everything in this directory is additive to those Markdown files: the loader merges it with them
+at load time and never rewrites them. The compiled regulatory bundle is separately hashed.
 
 ## Files
 
@@ -16,7 +16,7 @@ files at load time and never rewrites them.
 | `board_checklist.yaml` | 4 | The seven board-pack fields as structured choices, each option authored as substantiated or not. Supplies the definition of "substantiated" that `02_SCORING_MODEL.md` requires but does not provide. |
 | `scenario_option_remap.yaml` | content 1.3.2 | Current option-to-rule corrections, including the changes first introduced in content 1.1.0. Historical runs resolve their exact retained content release. |
 | `scoring_calibration.yaml` | ruleset 1.3.2 | Current rebalanced deltas, appetite modifiers and score ladder. Historical runs resolve their exact retained ruleset and a 1.0.0 run never receives this calibration. |
-| `difficulty_views.yaml` | 5 | `leadership` / `executive` / `board_crisis` as read-only projections. The executive board subset is 4 fields instead of 7, which genuinely lowers the attainable score; `board_crisis` is unavailable and rejected with 422. |
+| `difficulty_views.yaml` | 5 | `leadership` / `executive` / `board_crisis` as read-only projections. The executive board subset is 4 fields instead of 7, which lowers the measured score distribution on substantiated paths; final integer rounding can absorb small differences, so this is not a simple lower-corpus-maximum claim. `board_crisis` is unavailable and rejected with 422. |
 
 ## Deliberate divergences from the first F-2 draft, and why
 
@@ -108,3 +108,28 @@ Where the scenario explicitly defers the question — "significance must be
 assessed", "the legal definition of serious incident still needs assessment",
 "evidence of personal data exposure is still unconfirmed" — the fact stays
 `unknown`, and the panel says so.
+
+## Regulatory overlay retention
+
+`archive/regulatory-<version>/` holds the four overlay files that compile a
+historical regulatory bundle: `predicate_vocabulary.yaml`,
+`regulatory_instruments.yaml`, `scenario_regulatory_facts.yaml` and
+`rule_guards.yaml`. Before changing the active overlay version, copy all four
+current files into a directory named for the version being superseded. Runtime
+release resolution scans the active version plus these archives and accepts a
+historical bundle only when the recompiled SHA-256 equals the run pin exactly;
+it never substitutes a near match.
+
+
+## Historical artefact archive
+
+`archive/` also carries the released scoring, scenario-content and difficulty
+projections needed to interpret retained runs: `scoring_calibration-1.1.0.yaml`,
+`scenario_option_remap-1.1.0.yaml`, `scenario_option_remap-1.2.0.yaml`,
+`scenario_option_remap-1.3.0.yaml` and `difficulty_views-1.0.0.yaml`, alongside
+the regulatory overlay archive described above. These files are historical
+evidence. Comments inside them may report the measurements known at that release;
+the current measurements live in `docs/difficulty-baselines.md`,
+`docs/calibration-findings.md` and `docs/dominance-register.md`. Never rewrite an
+archived file merely to update commentary: runtime resolution depends on the
+historical semantics, and any semantic correction is a new version.

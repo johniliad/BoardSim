@@ -2,7 +2,7 @@
 
 BoardSim is a free, accountless decision simulator. It holds no passwords, no
 sessions and no admin panel; the most sensitive thing it stores is a record of
-someone's exercise — their decisions, their board brief and a share token. This
+someone's exercise — their decisions, their board brief and the hash of a share token. This
 document explains how to report a security problem, what is in scope, and what
 happens after a report arrives.
 

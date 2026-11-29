@@ -111,9 +111,11 @@ php bin/verify-deploy.php --config=deploy/host.config.php --require-ready
 ```
 
 `--config` also supplies the Cloudflare origin secret, so the check presents
-`X-Origin-Secret` and is not refused by the lock it is supposed to verify. It
-asserts the lock separately: one request without the header must answer `403`,
-which is the only way to see that the origin is not answering the world directly.
+`X-Origin-Secret` and is not refused by the lock it is supposed to verify. When
+`direct_origin_ip` is configured, it asserts the lock separately: a direct-origin
+request without the header must answer `403`. Without that address the check says
+SKIP, because testing the public edge cannot prove the lock — Cloudflare adds the
+secret before forwarding.
 `deploy/smoke-router.php` proves the files; only that command proves the server.
 It fails on a 403 at `/`, on any discovery file answered by the SPA fallback, and
 on a served shell that is not byte-for-byte the one this checkout built — the
@@ -153,9 +155,11 @@ valid JSON`: `/v1` falls through to the SPA fallback and is answered with
 `index.html`. Diagnosis table in section 6.
 
 `public/` remains inside the backend checkout (it is a normal part of the
-repository); the document root only ever holds the three copies above. The real
-front controller is written to fail loudly and tell you how to fix it if it is
-ever copied straight into the document root instead of installed via the shim.
+repository). The document root holds only the generated docroot set above: the SPA,
+routing, shim/pointer, error pages, discovery files and licence text — never the
+backend source tree. The real front controller is written to fail loudly and tell
+you how to fix it if it is ever copied straight into the document root instead of
+installed via the shim.
 
 ## 3. Database
 
@@ -168,6 +172,7 @@ SOURCE migrations/002_events.sql;
 SOURCE migrations/003_share_tokens.sql;
 SOURCE migrations/004_rate_limits.sql;
 SOURCE migrations/005_release_integrity.sql;
+SOURCE migrations/006_relational_integrity.sql;
 ```
 
 Extend the grants from `migrations/README.md`, because the app also erases and
@@ -179,6 +184,7 @@ GRANT SELECT, INSERT, DELETE         ON iliadis_boardsim.run_events   TO 'iliadi
 GRANT SELECT, INSERT, DELETE         ON iliadis_boardsim.run_board    TO 'iliadis_boardsim_api'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON iliadis_boardsim.share_tokens TO 'iliadis_boardsim_api'@'localhost';
 GRANT SELECT, INSERT                ON iliadis_boardsim.content_bundles TO 'iliadis_boardsim_api'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE ON iliadis_boardsim.rate_limits   TO 'iliadis_boardsim_api'@'localhost';
 ```
 
 `run_events` gets `DELETE` only so whole-run erasure can remove it, never
@@ -233,17 +239,27 @@ Why this satisfies the constraints:
 - **Not web-addressable.** The secrets live outside `public/` — a misconfigured
   server cannot serve them. The pointer file is a path string, not a secret.
 
-## 5. Cron — the retention job
+## 5. Cron — migration, retention and monitoring
 
-The 7-day retention and share expiry are only enforced while this runs:
+Three jobs keep a deployment reconciled and observable:
 
 ```cron
+0 2 * * *   /usr/bin/php /home/USER/boardsim-secrets/backend/bin/migrate.php >> /var/log/boardsim-migrate.log 2>&1
 15 3 * * *  /usr/bin/php /home/USER/boardsim-secrets/backend/bin/purge.php >> /var/log/boardsim-purge.log 2>&1
+30 3 * * *  /usr/bin/php /home/USER/boardsim-secrets/backend/bin/verify-deploy.php --base=boardsim.iliadis.net --require-ready --origin-secret-file=/home/USER/boardsim-secrets/backend/cloudflare-origin.secret >> /var/log/boardsim-verify.log 2>&1
 ```
 
-`purge.php` reads the same `config.local.php` pointer, so no credentials appear in
-the crontab. Run it once by hand first (`php bin/purge.php --dry-run`) to confirm
-it resolves the database.
+`migrate.php` applies missing migrations and seeds pinned bundles idempotently.
+`purge.php` physically deletes overdue runs and dead share-token rows; share-link expiry itself is enforced when a link is created or resolved. `verify-deploy.php`
+records the monitoring heartbeat and fails the scheduler state if the origin stops
+being ready. All three read the same `config.local.php` pointer, so no database
+credentials appear in the crontab. On a stamped deployment their heartbeats are
+exposed at `/v1/health` under `deployment.scheduler`; `pending` is normal for the
+first cron window after upload, while `attention` means failed or stale evidence.
+
+Run `php bin/purge.php --dry-run` once by hand first to confirm it resolves the
+database. On a shell-less host the exact generated commands belong in cPanel cron
+instead; see `docs/deploy-cpanel.md`.
 
 ## 6. Post-deploy checks
 
@@ -299,12 +315,16 @@ shim produces a 503, so this class of misconfiguration is visible to `curl` and
 to `bin/verify-deploy.php` instead of only in the browser console.
 
 
-## 7. Still false until done on the host
+## 7. What remains a host-specific fact
 
-- The MySQL adapter and all three migrations have never run against a live server.
+- The MySQL 8 adapter and all six migrations are exercised in CI, but CI cannot
+  prove this host's grants, triggers, backup rotation or cron schedule. Verify
+  those deployment facts on the host.
 - There is no server-side login: possessing a run id or share token *is* the
   capability (documented in `docs/profiles-and-retention.md`, not an omission).
 - HSTS activates only once requests arrive over HTTPS, which the vhost must
   terminate.
-- The backup rotation period (7 days) is stated in the consent; the deployment
-  must not silently add monthly vaulted copies without revising that sentence.
+- The public privacy notice treats the fourteen-day figure as an operational target
+  that assumes timely purge and approximately seven-day backup rotation. Confirm the
+  actual cPanel/JetBackup rotation before publication; if weekly or monthly copies are
+  retained longer, the notice must be revised before the release is truthful.

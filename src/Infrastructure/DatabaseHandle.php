@@ -49,6 +49,8 @@ final class DatabaseHandle
                 ]
             );
 
+            self::forceUtc($pdo);
+
             // A DSN can be accepted lazily; force the handshake here so a wrong
             // database name fails on health, not on the first write.
             $pdo->query('SELECT 1');
@@ -59,6 +61,16 @@ final class DatabaseHandle
 
             return [null, self::classify($e)];
         }
+    }
+
+    /**
+     * TIMESTAMP values are converted through the session time zone on both write
+     * and read. Pinning it keeps retention arithmetic and round-trips stable when
+     * a shared host is not configured for UTC.
+     */
+    public static function forceUtc(PDO $pdo): void
+    {
+        $pdo->exec("SET time_zone = '+00:00'");
     }
 
     private static function classify(PDOException $e): string

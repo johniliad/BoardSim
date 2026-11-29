@@ -13,7 +13,9 @@ export default function Home({ health }: { health: Health | null }) {
                 so the image describes itself and the header keeps the mark. */}
             <img
               className="bs-hero-image"
-              src="/app/boardsim-hero.webp"
+              src="/app/boardsim-hero-600.webp"
+              srcSet="/app/boardsim-hero-600.webp 600w, /app/boardsim-hero-1200.webp 1200w"
+              sizes="(max-width: 600px) 100vw, 600px"
               alt="BoardSim — executive cyber decision simulation: a critical cyber incident scenario flows into one executive decision, with simulated consequences and a board outcome"
               width={600}
               height={400}
@@ -45,7 +47,7 @@ export default function Home({ health }: { health: Health | null }) {
             </p>
             <ul className="bs-muted-list">
               <li>Ten reported dimensions, weighted to 100</li>
-              <li>Three decisions, then a seven-field board pack</li>
+              <li>Three decisions, then a four- or seven-field board pack</li>
               <li>Regulatory status derived from authored facts only</li>
             </ul>
             {health !== null && (
@@ -80,8 +82,8 @@ export default function Home({ health }: { health: Health | null }) {
             <div className="bs-card">
               <h3>2 · Defend</h3>
               <p>
-                Fill seven structured board fields: situation, impact, uncertainty, decision,
-                investment, residual risk and the resolution you want.
+                Fill the structured board fields for your difficulty: seven in the leadership
+                view, or the four-field executive subset. Narrative prose is never scored.
               </p>
             </div>
             <div className="bs-card">

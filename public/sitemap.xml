@@ -3,7 +3,7 @@
   BoardSim sitemap.
 
   One URL, because one document is served. The product's routes are hash
-  fragments (#/scenarios, #/glossary, #/methodology, #/about) — a fragment is not
+  fragments (#/scenarios, #/demo, #/profile, #/glossary, #/methodology, #/about and #/privacy) — a fragment is not
   sent to the server and is not a separate indexable document, so listing it
   would be fiction. The content behind each route is reachable from the shell and
   is described statically in /llms.txt and in the page's structured data.

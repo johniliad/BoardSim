@@ -1,8 +1,9 @@
 # Retention policy
 #
-# Decision: a run is retained for at most 7 days from finalisation (or creation
-# when abandoned). A share link lasts up to 7 days, but is capped at the earliest
-# included run's deletion deadline. Sharing never extends retention.
+# Decision: a run reaches its retention deadline 7 days from finalisation (or
+# creation when abandoned) and is physically removed by the next successful purge.
+# A share link lasts up to 7 days, but is capped at the earliest included run's
+# deletion deadline. Sharing never extends retention.
 #
 # This is deliberately aggressive on data minimisation, and it has a real cost that
 # the interface must state rather than bury: a profile needs 3-5 completed
@@ -18,10 +19,10 @@ kind: retention
 share_ttl_days: 7
 run_retention_days: 7
 profile_window_days: 7
-# Backups DO include the run tables, and rotation is 7 days. So the real ceiling a
-# participant should be told is run_retention_days + backup_rotation_days = 14 days:
-# deleted in the live system at day 7, still inside a backup until it rotates at day 14.
-# The consent text states this rather than claiming a flat 7.
+# Backups DO include the run tables. The configured operational target is 7-day
+# rotation, so the intended worst case a participant should be told is
+# run_retention_days + backup_rotation_days = 14 days. That figure assumes timely
+# purge and confirmed host rotation; the application cannot prove either by itself.
 backup_rotation_days: 7
 clock: finalized_at_or_created_at
 delete_model: physical

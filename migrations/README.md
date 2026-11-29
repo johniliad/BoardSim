@@ -8,12 +8,35 @@ SOURCE migrations/002_events.sql;
 SOURCE migrations/003_share_tokens.sql;
 SOURCE migrations/004_rate_limits.sql;
 SOURCE migrations/005_release_integrity.sql;
+SOURCE migrations/006_relational_integrity.sql;
 ```
 
-Each file records itself in `schema_migrations`, so re-running one is harmless and
-`bin/migrate.php` (the cron reconciliation job) can tell what is missing. On a host
-without shell access use `bin/migrate.php` from cron, or paste `dist/install.sql`
-into phpMyAdmin — see [`docs/deploy-cpanel.md`](../docs/deploy-cpanel.md).
+Each file records itself in `schema_migrations`, and `bin/migrate.php` (the cron
+reconciliation job) uses that table to skip work already applied. The later `ALTER
+TABLE` files are **not** idempotent if pasted manually: do not re-run migration SQL
+by hand on an existing database. On a host without shell access use `bin/migrate.php`
+from cron. The `install.sql` written
+beside the zips by `bin/build-deploy.php` is for a completely fresh schema or manual
+recovery, not for pasting into an existing production database as an upgrade — see
+[`docs/deploy-cpanel.md`](../docs/deploy-cpanel.md).
+
+
+For the runtime user, the complete least-privilege shape is:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON iliadis_boardsim.runs           TO 'iliadis_boardsim_api'@'localhost';
+GRANT SELECT, INSERT, DELETE         ON iliadis_boardsim.run_events     TO 'iliadis_boardsim_api'@'localhost';
+GRANT SELECT, INSERT, DELETE         ON iliadis_boardsim.run_board      TO 'iliadis_boardsim_api'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE ON iliadis_boardsim.share_tokens   TO 'iliadis_boardsim_api'@'localhost';
+GRANT SELECT, INSERT                 ON iliadis_boardsim.content_bundles TO 'iliadis_boardsim_api'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE ON iliadis_boardsim.rate_limits    TO 'iliadis_boardsim_api'@'localhost';
+```
+
+`rate_limits` needs `UPDATE` because the fixed-window counter uses
+`INSERT ... ON DUPLICATE KEY UPDATE`, and `DELETE` only so expired windows can be
+swept. The migration job itself also needs DDL privileges while migrations are
+being applied; shared-host users often simply have all privileges on their own
+database, which is less tight but operational.
 
 ## Integrity controls, in order of preference
 
@@ -25,7 +48,7 @@ computes and stores a hash chain, so the third control is always active:
    event history, but it must be able to physically erase a whole run:
 
    ```sql
-   GRANT SELECT, INSERT, UPDATE ON iliadis_boardsim.runs         TO 'iliadis_boardsim_api'@'localhost';
+   GRANT SELECT, INSERT, UPDATE, DELETE ON iliadis_boardsim.runs  TO 'iliadis_boardsim_api'@'localhost';
    GRANT SELECT, INSERT, DELETE ON iliadis_boardsim.run_events   TO 'iliadis_boardsim_api'@'localhost';
    UPDATE iliadis_boardsim.run_events SET option_id = 'A';        -- must fail: no UPDATE
    ```

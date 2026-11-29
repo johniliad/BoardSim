@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 /**
- * Retention job. Physically deletes every run past the ceiling in
+ * Retention job. Physically deletes every run past the deadline in
  * content/overlays/retention.yaml (7 days from finalisation, or creation for an
- * abandoned run).
+ * abandoned run), plus share-token rows whose expiry or revocation time has passed.
  *
  * Intended for cron, not for the public API:
  *
@@ -24,9 +24,16 @@ use BoardSim\Content\ScoringPolicyLoader;
 use BoardSim\Domain\Run\FileRunStore;
 use BoardSim\Domain\Run\RunService;
 use BoardSim\Infrastructure\MysqlRunStore;
+use BoardSim\Infrastructure\SchedulerStatus;
 
 $root = dirname(__DIR__);
 $dryRun = in_array('--dry-run', $argv, true);
+
+$purgeHeartbeatStatus = 'failed';
+$purgeHeartbeatMessage = 'terminated before completion';
+register_shutdown_function(static function () use (&$purgeHeartbeatStatus, &$purgeHeartbeatMessage, $root): void {
+    SchedulerStatus::record($root, 'purge', $purgeHeartbeatStatus, $purgeHeartbeatMessage);
+});
 $local = \BoardSim\Infrastructure\EnvFile::bootstrap($root);
 
 $policy = (new ScoringPolicyLoader($root))->load();
@@ -37,6 +44,7 @@ $dsn = getenv('BOARDSIM_DSN') ?: ($local['dsn'] ?? '');
 if ($dsn === '' || $dsn === false) {
     // Mirrors public/api/index.php: dev uses the file store, production MySQL.
     $store = new FileRunStore($root . '/var/dev-runs.json');
+    $shareStore = new \BoardSim\Domain\Share\FileShareStore($root . '/var/dev-shares.json');
     printf("Store: file (%s)\n", 'var/dev-runs.json');
 } else {
     $pdo = new PDO(
@@ -45,7 +53,9 @@ if ($dsn === '' || $dsn === false) {
         (string) (getenv('BOARDSIM_PASS') ?: ($local['pass'] ?? '')),
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
     );
+    \BoardSim\Infrastructure\DatabaseHandle::forceUtc($pdo);
     $store = new MysqlRunStore($pdo);
+    $shareStore = new \BoardSim\Infrastructure\MysqlShareStore($pdo);
     echo "Store: mysql\n";
 }
 
@@ -59,13 +69,15 @@ $service = new RunService(
     ['hash_chain'],
     null,
     null,
-    $root
+    $root,
+    null,
+    $shareStore
 );
 
 $retention = $service->retention();
 
 printf(
-    "%d-day ceiling (share links: %d days), clock=%s, delete=%s\n",
+    "%d-day retention deadline (share links: %d days), clock=%s, delete=%s\n",
     $retention['run_retention_days'],
     $retention['share_ttl_days'],
     $retention['clock'],
@@ -80,15 +92,25 @@ if ($dryRun) {
         \BoardSim\Content\RetentionPolicy::load($root)->cutoff()
     );
 
+    $purgeHeartbeatStatus = 'success';
+    $purgeHeartbeatMessage = 'dry run completed';
     exit(0);
 }
 
 $result = $service->purgeExpired();
 
 printf("Cutoff %s: purged %d run(s)\n", $result['cutoff_utc'], $result['purged']);
+printf("Dead share-token rows purged: %d\n", $result['shares_purged']);
 
 foreach ($result['run_ids'] as $runId) {
     printf("  deleted %s\n", $runId);
 }
 
 echo $result['note'], "\n";
+
+$purgeHeartbeatStatus = 'success';
+$purgeHeartbeatMessage = sprintf(
+    'purged %d run(s), %d dead share-token row(s)',
+    $result['purged'],
+    $result['shares_purged']
+);

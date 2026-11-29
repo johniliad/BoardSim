@@ -23,6 +23,7 @@ use BoardSim\Domain\Run\InMemoryRunStore;
 use BoardSim\Domain\Run\RunService;
 use BoardSim\Domain\Run\RunState;
 use BoardSim\Domain\Scoring\DimensionComparison;
+use BoardSim\Infrastructure\SchedulerStatus;
 
 final class A
 {
@@ -114,6 +115,43 @@ A::check(
 );
 A::check('health exposes the content hash', $health['content_sha256'] === $contentSha);
 A::check('health reports the integrity controls', $health['integrity_controls'] === ['hash_chain']);
+A::check(
+    'health exposes scheduler heartbeat state',
+    isset($health['deployment']['scheduler']['jobs']['migrate'],
+        $health['deployment']['scheduler']['jobs']['purge'],
+        $health['deployment']['scheduler']['jobs']['verify'])
+);
+
+$schedulerRoot = sys_get_temp_dir() . '/boardsim-scheduler-' . bin2hex(random_bytes(4));
+mkdir($schedulerRoot . '/var/scheduler', 0777, true);
+file_put_contents($schedulerRoot . '/release.json', json_encode([
+    'version' => 'test',
+    'built_at' => gmdate('Y-m-d\TH:i:s\Z'),
+]));
+SchedulerStatus::record($schedulerRoot, 'migrate', 'success', 'test');
+$schedulerSummary = SchedulerStatus::summarize($schedulerRoot, gmdate('Y-m-d\TH:i:s\Z'));
+A::check(
+    'a fresh migrate heartbeat is reported ok',
+    ($schedulerSummary['jobs']['migrate']['state'] ?? null) === 'ok'
+);
+file_put_contents($schedulerRoot . '/var/scheduler/purge.json', json_encode([
+    'job' => 'purge',
+    'status' => 'success',
+    'at' => gmdate('Y-m-d\TH:i:s\Z', time() - 40 * 3600),
+]));
+$schedulerSummary = SchedulerStatus::summarize($schedulerRoot, gmdate('Y-m-d\TH:i:s\Z', time() - 40 * 3600));
+A::check(
+    'a missing verify heartbeat becomes stale after the cron grace window',
+    ($schedulerSummary['jobs']['verify']['state'] ?? null) === 'stale'
+        && ($schedulerSummary['status'] ?? null) === 'attention'
+);
+unlink($schedulerRoot . '/var/scheduler/migrate.json');
+unlink($schedulerRoot . '/var/scheduler/purge.json');
+rmdir($schedulerRoot . '/var/scheduler');
+rmdir($schedulerRoot . '/var');
+unlink($schedulerRoot . '/release.json');
+rmdir($schedulerRoot);
+
 printf("  policy=%s\n  regulatory=%s\n  content=%s (%s)\n",
     $health['policy_sha256'],
     $health['regulatory_bundle_sha256'],
@@ -473,6 +511,78 @@ $legacyExplain = $currentOverLegacy->explain($legacyId);
 A::check('the current service explains the run with its historical release', $legacyExplain['ruleset_version'] === '1.0.0');
 A::check('the historical score reconstruction verifies', $legacyExplain['score_verified'] === true);
 printf("  BS-001 A,A,A under 1.0.0 -> %d (%s)\n", $legacyScored['score'], $legacyScored['label']);
+
+echo "\n== Historical regulatory artifact resolution ==\n";
+$testOverlayVersion = '9.9.9-test';
+$testOverlayDirectory = $root . '/content/overlays/archive/regulatory-' . $testOverlayVersion;
+$testOverlayCreated = false;
+
+try {
+    if (!mkdir($testOverlayDirectory, 0777, true) && !is_dir($testOverlayDirectory)) {
+        throw new RuntimeException('Could not create test overlay archive');
+    }
+    $testOverlayCreated = true;
+
+    foreach (['predicate_vocabulary.yaml', 'regulatory_instruments.yaml', 'scenario_regulatory_facts.yaml', 'rule_guards.yaml'] as $overlayFile) {
+        $source = (string) file_get_contents($root . '/content/overlays/' . $overlayFile);
+        $source = str_replace('regulatory_overlay_version: "1.1.0"', 'regulatory_overlay_version: "9.9.9-test"', $source);
+        file_put_contents($testOverlayDirectory . '/' . $overlayFile, $source);
+    }
+
+    $archivedRegulatory = (new \BoardSim\Content\OverlayLoader($root, $testOverlayVersion))->load();
+    A::check(
+        'the test archive produces a distinct regulatory hash',
+        $archivedRegulatory['bundle_sha256'] !== $regulatory['bundle_sha256']
+    );
+
+    $archivedStore = new InMemoryRunStore();
+    $archivedService = new RunService(
+        $archivedStore,
+        $archivedRegulatory,
+        $policy,
+        $content,
+        $contentVersion,
+        $contentSha,
+        ['hash_chain'],
+        DifficultyViews::load($root),
+        \BoardSim\Content\BoardChallenges::load($root),
+        $root
+    );
+    $archivedRun = $archivedService->create(['scenario_id' => 'BS-001', 'difficulty' => 'leadership']);
+    $archivedRunId = (string) $archivedRun['run_id'];
+    $archivedService->decide($archivedRunId, 'bbbbbbbb-1111-4111-8111-111111111111', 'S1', 'A');
+
+    $currentOverArchived = new RunService(
+        $archivedStore,
+        $regulatory,
+        $policy,
+        $content,
+        $contentVersion,
+        $contentSha,
+        ['hash_chain'],
+        DifficultyViews::load($root),
+        \BoardSim\Content\BoardChallenges::load($root),
+        $root
+    );
+    $continued = $currentOverArchived->decide(
+        $archivedRunId,
+        'bbbbbbbb-2222-4222-8222-222222222222',
+        'S2',
+        'A'
+    );
+    A::check('the current service resolves a retained historical regulatory bundle', $continued['replayed'] === false);
+    A::check(
+        'the resolved history keeps the archived regulatory pin',
+        $continued['run']['pins']['regulatory_bundle_sha256'] === $archivedRegulatory['bundle_sha256']
+    );
+} finally {
+    if ($testOverlayCreated) {
+        foreach (glob($testOverlayDirectory . '/*.yaml') ?: [] as $file) {
+            @unlink($file);
+        }
+        @rmdir($testOverlayDirectory);
+    }
+}
 
 echo "\n== Replay against the previous 1.1.0 / 1.3.0 production release ==\n";
 $previousStore = new InMemoryRunStore();
@@ -882,15 +992,15 @@ echo "\n== Retention ceiling: 7 days, physical delete ==\n";
 
 $retention = $service->retention();
 A::check('share links live 7 days', $retention['share_ttl_days'] === 7, (string) $retention['share_ttl_days']);
-A::check('runs are kept 7 days', $retention['run_retention_days'] === 7, (string) $retention['run_retention_days']);
+A::check('the run retention deadline is 7 days', $retention['run_retention_days'] === 7, (string) $retention['run_retention_days']);
 A::check(
     'the ceiling is never below the link lifetime',
     $retention['run_retention_days'] >= $retention['share_ttl_days']
 );
 A::check('deletion stays physical', $retention['delete_model'] === 'physical');
-A::check('backups rotate every 7 days', $retention['backup_rotation_days'] === 7, (string) $retention['backup_rotation_days']);
+A::check('the configured backup-rotation target is 7 days', $retention['backup_rotation_days'] === 7, (string) $retention['backup_rotation_days']);
 A::check(
-    'the stated worst case is retention plus rotation, not a flat 7',
+    'the configured worst-case target is retention plus rotation, not a flat 7',
     $retention['worst_case_days'] === 14,
     (string) $retention['worst_case_days']
 );
@@ -909,6 +1019,13 @@ A::check(
 
 // A dedicated store, so the purge below cannot disturb runs other sections assert on.
 $purgeStore = new \BoardSim\Domain\Run\InMemoryRunStore();
+$purgeShareStore = new \BoardSim\Domain\Share\InMemoryShareStore();
+$purgeShareStore->put('expired-share-hash', [
+    'run_ids' => [],
+    'created_at' => '2026-11-01T00:00:00Z',
+    'expires_at' => '2026-11-02T00:00:00Z',
+    'revoked_at' => null,
+]);
 $purgeService = new \BoardSim\Domain\Run\RunService(
     $purgeStore,
     $regulatory,
@@ -919,13 +1036,18 @@ $purgeService = new \BoardSim\Domain\Run\RunService(
     ['hash_chain'],
     $views,
     \BoardSim\Content\BoardChallenges::load($root),
-    $root
+    $root,
+    null,
+    $purgeShareStore
 );
 
 $oldRun = $purgeService->create(['scenario_id' => 'BS-012', 'difficulty' => 'leadership']);
 $freshRun = $purgeService->create(['scenario_id' => 'BS-014', 'difficulty' => 'leadership']);
 
-A::check('nothing inside the window is purged', $purgeService->purgeExpired()['purged'] === 0);
+$routinePurge = $purgeService->purgeExpired();
+A::check('nothing inside the window is purged', $routinePurge['purged'] === 0);
+A::check('the routine purge removes dead share-token rows', $routinePurge['shares_purged'] === 1, (string) $routinePurge['shares_purged']);
+A::check('the purged share-token row is physically gone', $purgeShareStore->find('expired-share-hash') === null);
 A::check(
     'both runs survive the routine purge',
     $purgeStore->find((string) $oldRun['run_id']) !== null
@@ -934,12 +1056,13 @@ A::check(
 
 $eightDays = gmdate('Y-m-d\TH:i:s\Z', time() + (8 * 86400));
 $purgeResult = $purgeService->purgeExpired($eightDays);
-A::check('runs past the ceiling are purged', $purgeResult['purged'] === 2, (string) $purgeResult['purged']);
+A::check('runs past the retention deadline are purged', $purgeResult['purged'] === 2, (string) $purgeResult['purged']);
 A::check('the purge is a physical delete', $purgeStore->find((string) $oldRun['run_id']) === null);
 A::check(
     'an abandoned run is purged too, not kept forever',
     $purgeStore->find((string) $freshRun['run_id']) === null
 );
+A::check('the simulated future purge does not resurrect share-token rows', $purgeResult['shares_purged'] === 0, (string) $purgeResult['shares_purged']);
 A::check(
     'the purge reports what it removed',
     count($purgeResult['run_ids']) === 2,

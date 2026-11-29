@@ -40,18 +40,23 @@ articles. Nothing in this repository may be described as reviewed.
 
 ## What a release is
 
-1. Bump the version in the overlay and in `composer.json`.
-2. Run every gate: `verify-manifest`, `verify-regulatory`, `verify-scoring`,
-   `verify-api`, `verify-http`, both enumerations, and the 1.0.0 oracle.
-3. Rebuild the bundle and record its hash.
+1. Bump the version in every overlay whose semantics changed. `composer.json` has
+   no version field; the release identity is the deployment artefact hash, not a
+   Composer package version.
+2. Run every gate: `verify-manifest`, `verify-migrations`, `verify-regulatory`,
+   `verify-scoring`, `verify-api`, `verify-http`, `verify-meta --require-build`,
+   `verify-contrast`, both enumerations, browser smoke, and the 1.0.0 oracle.
+3. Rebuild the affected bundle/artefacts and record their hashes.
 4. Write the sign-off rows for that version.
-5. Tag the commit with the three pins (bundle, policy, content).
+5. Tag the commit with the four run pins (policy, content, regulatory bundle and
+   difficulty projection) plus the deployment tree hash.
 
-**Offline rollback is selection, not editing.** The repository loaders can select
-named historical versions (`load('1.0.0')`, `PinnedScenarios($root, '1.0.0')`). The
-public runtime currently constructs one release context and does not select it from
-each run's pins. Until that is implemented, operators must not equate archived
-artefacts with automatic historical-run replay.
+**Offline rollback is selection, not editing.** The repository loaders select named
+historical versions (`load('1.0.0')`, `PinnedScenarios($root, '1.0.0')`), and the
+runtime resolves each run's pinned policy, content, difficulty projection and
+retained regulatory bundle by exact hash. Interpretation fails closed when a required
+historical artifact is absent; archived artifacts must therefore be kept deployable
+with every release.
 
 ## Deliberately out of scope
 

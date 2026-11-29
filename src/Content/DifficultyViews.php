@@ -11,9 +11,11 @@ use RuntimeException;
  *
  * A difficulty never changes which stages exist or which options are offered; it
  * changes what is shown and which board fields are collected. Because the board
- * subset determines how many board rules can fire, difficulty genuinely affects
- * the attainable score — which is why it is pinned on the run and must segment
- * profile aggregation.
+ * subset determines how many board rules can fire, difficulty changes the
+ * pre-rounding numerator on many paths and the measured score distribution —
+ * which is why it is pinned on the run and must segment profile aggregation.
+ * Final integer rounding can absorb small differences, so the effect is real
+ * without being a simple claim that the corpus minimum or maximum must differ.
  */
 final class DifficultyViews
 {

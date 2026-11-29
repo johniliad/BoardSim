@@ -98,28 +98,34 @@ proportionate, board-ready answer. No delta change can alter that: it is a
 property of the **option-to-rule mappings**, which live in the pinned scenarios.
 
 The sanctioned route is the one listed in the specification README — editing
-*scenario option-to-rule mappings* — published as a **content version 1.1.0**
-overlay alongside this scoring version. That is a separate, larger piece of
-authoring work and is deliberately not attempted here.
+*scenario option-to-rule mappings* through a content overlay. That separate work
+was later published as content 1.2.0 and is carried forward in current content
+1.3.2; it is documented in `rescore-report-1.1.0-to-1.2.0.md`.
 
 **Risk appetite remains marginal.** Doubling the modifiers moved the corpus mean
 by 0.09 points instead of 0.04. Within `02_SCORING_MODEL.md` — RJ only, four
-rules, "small" modifiers — appetite cannot become a meaningful scoring lever. The
-honest options are to describe it in the UI as a framing device, or to revisit the
-model in a future version.
+rules, "small" modifiers — appetite cannot become a strong scoring lever. The
+earlier "framing device" wording in this report is superseded: appetite is a real
+but deliberately small scoring modifier on risk judgment, exactly as the current
+methodology page states. A materially stronger effect would require a governed
+scoring-model change.
 
 ## Reproducibility scope
 
-- The 99 pinned files listed in `SHA256_MANIFEST.md` are unchanged.
+- The 30 pinned files listed in `SHA256_MANIFEST.md` are unchanged.
 - `php bin/enumerate.php --ruleset=1.0.0` still reproduces `09_REPLAY_REPORT.md`
   exactly: min 58, max 84, mean 71.1512.
 - `php bin/verify-scoring.php` still reproduces the worked example — BS-001 with
   `A,A,A` and all seven board fields — as numerator 8,058 and score 81 under
-  `1.0.0`, and 7,753 / 78 under `1.1.0`.
+  `1.0.0`. It demonstrates the carried-forward calibration as 7,753 / 78 under
+  current ruleset `1.3.2`; the arithmetic is the same calibration first published
+  as `1.1.0`.
 - Offline tools can still select the archived `1.0.0` artefacts and reproduce this
-  report. A stored run records the `1.0.0` identity, but the public runtime does not
-  currently load a release from that pin. Historical API replay is therefore not
-  guaranteed across deployments until a per-run release repository is implemented.
+  report. **Status update:** per-run release resolution has since been implemented.
+  The runtime now resolves the pinned policy/content/difficulty versions and scans
+  retained regulatory-bundle archives by exact hash; if an exact required artifact
+  is unavailable, interpretation fails closed with `RUN_RELEASE_UNAVAILABLE` rather
+  than silently substituting the current release.
 
 ## Governance
 

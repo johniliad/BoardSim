@@ -256,6 +256,8 @@ assertThat(
         && is_string($difficulties['difficulties'][2]['unavailable_reason'])
 );
 expect('unknown route', $router->handle('GET', '/v1/nope', []), 404);
+expect('POST to a read-only health resource is 405', $router->handle('POST', '/v1/health', []), 405);
+expect('GET to the run collection is 405 rather than a route typo', $router->handle('GET', '/v1/runs', []), 405);
 expect('a malformed run id is rejected before lookup', $router->handle('GET', '/v1/runs/not-a-uuid', []), 400);
 
 echo "\n== Run lifecycle over HTTP ==\n";

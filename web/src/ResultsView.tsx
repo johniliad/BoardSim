@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { ApiError, api, type Counterfactuals, type Explanation } from './api';
 import { addToProfile, forgetResult } from './profileStore';
 import { navigate } from './nav';
+import { downloadJson } from './download';
 import { useGlossary } from './glossary';
 import Term from './Term';
 import ResultHelp from './ResultHelp';
@@ -520,6 +521,12 @@ export default function ResultsView({ runId }: { runId: string }) {
                   </td>
                 </tr>
                 <tr>
+                  <th scope="row">Difficulty projection</th>
+                  <td className="bs-mono">
+                    {explain.pins.difficulty_views_version} · {explain.pins.difficulty_views_sha256}
+                  </td>
+                </tr>
+                <tr>
                   <th scope="row">Distinct rules fired</th>
                   <td>{scoredRules.size}</td>
                 </tr>
@@ -543,6 +550,18 @@ export default function ResultsView({ runId }: { runId: string }) {
               }}
             >
               Add to my profile
+            </button>
+            <button
+              className="bs-button bs-button--secondary"
+              type="button"
+              onClick={() =>
+                downloadJson(`boardsim-result-${runId}.json`, {
+                  exported_at: new Date().toISOString(),
+                  explanation: explain,
+                })
+              }
+            >
+              Download result JSON
             </button>
           </div>
         </div>

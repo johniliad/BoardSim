@@ -39,6 +39,7 @@ $expected = [
     '003_share_tokens.sql',
     '004_rate_limits.sql',
     '005_release_integrity.sql',
+    '006_relational_integrity.sql',
 ];
 
 echo "== Migration order and bookkeeping ==\n";
@@ -94,8 +95,9 @@ $build = (string) file_get_contents($root . '/bin/build-deploy.php');
 $migrate = (string) file_get_contents($root . '/bin/migrate.php');
 
 checkMigration(
-    'health readiness requires 005_release_integrity.sql',
+    'health readiness requires the release and relational migrations',
     str_contains($store, "'005_release_integrity.sql'")
+        && str_contains($store, "'006_relational_integrity.sql'")
 );
 
 foreach (array_merge($runColumns, $eventColumns) as $column) {

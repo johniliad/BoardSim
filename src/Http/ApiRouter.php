@@ -74,6 +74,7 @@ final class ApiRouter
      */
     private function dispatch(string $method, array $segments, array $body, array $query): array
     {
+        $method = strtoupper($method);
         $first = $segments[0] ?? '';
         $count = count($segments);
 
@@ -177,7 +178,63 @@ final class ApiRouter
             }
         }
 
+        $allowed = $this->allowedMethods($segments);
+
+        if ($allowed !== [] && !in_array($method, $allowed, true)) {
+            throw DomainError::methodNotAllowed($method);
+        }
+
         return [404, ['error' => 'NOT_FOUND', 'message' => 'No such endpoint']];
+    }
+
+    /**
+     * Methods for a path shape the API owns, independent of the method used.
+     * This keeps a wrong verb on a real resource distinct from a typo in the
+     * path itself: the first is 405, the second remains 404.
+     *
+     * @param list<string> $segments
+     * @return list<string>
+     */
+    private function allowedMethods(array $segments): array
+    {
+        $first = $segments[0] ?? '';
+        $count = count($segments);
+
+        if ($count === 1 && in_array($first, ['health', 'scenarios', 'methodology', 'glossary', 'demo', 'difficulties', 'board-rubric'], true)) {
+            return ['GET'];
+        }
+
+        if ($count === 1 && in_array($first, ['profiles', 'shares', 'runs'], true)) {
+            return ['POST'];
+        }
+
+        if ($first === 'shares' && $count === 2) {
+            return ['GET', 'DELETE'];
+        }
+
+        if ($first === 'demo' && $count === 2 && $segments[1] === 'decide') {
+            return ['POST'];
+        }
+
+        if ($first === 'refs' && $count === 2) {
+            return ['GET'];
+        }
+
+        if ($first === 'runs' && $count === 2) {
+            return ['GET', 'DELETE'];
+        }
+
+        if ($first === 'runs' && $count === 3) {
+            if (in_array($segments[2], ['decisions', 'board'], true)) {
+                return ['POST'];
+            }
+
+            if (in_array($segments[2], ['explain', 'counterfactuals'], true)) {
+                return ['GET'];
+            }
+        }
+
+        return [];
     }
 
     /**

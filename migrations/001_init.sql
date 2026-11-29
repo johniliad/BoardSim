@@ -62,8 +62,9 @@ CREATE TABLE IF NOT EXISTS runs (
 
 -- Migration bookkeeping. Created here, not in 002, so that every migration can
 -- record itself and a deployment with no shell can answer "what has been
--- applied?" from GET /v1/health and bin/migrate.php. INSERT IGNORE makes the
--- whole file safe to re-run.
+-- applied?" from GET /v1/health and bin/migrate.php. bin/migrate.php uses this
+-- table to skip files already applied; later ALTER migrations are not idempotent
+-- when pasted manually.
 CREATE TABLE IF NOT EXISTS schema_migrations (
   migration  VARCHAR(64) NOT NULL,
   applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

@@ -10,7 +10,7 @@ declare(strict_types=1);
  * actual values stay in ~/boardsim-secrets/boardsim.env, owned by the service
  * account with mode 600, outside the document root.
  *
- * Both the web front controller and the cron retention job resolve the same
+ * Both the web front controller and the cron jobs resolve the same
  * pointer (BoardSim\Infrastructure\EnvFile::bootstrap), so there is exactly one
  * copy of the credentials and no SetEnv needed.
  */
